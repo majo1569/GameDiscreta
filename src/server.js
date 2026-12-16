@@ -933,6 +933,14 @@ D.put('/ajustes', wrap((req, res) => {
   res.json({ ajustes: getSettings() });
 }));
 
+// Respaldo completo de la base (un archivo .db que se puede guardar en Drive).
+D.get('/respaldo', wrap(async (req, res) => {
+  const os = require('os'), fs = require('fs');
+  const archivo = path.join(os.tmpdir(), `respaldo-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
+  await db.backup(archivo);
+  res.download(archivo, `game-discreta-${hoyLocal()}.db`, () => fs.unlink(archivo, () => {}));
+}));
+
 // Exportar
 D.get('/export/ranking.csv', wrap((req, res) => {
   const c = req.query.comision ? parseInt(req.query.comision, 10) : null;

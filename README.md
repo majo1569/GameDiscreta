@@ -153,6 +153,8 @@ El sitio necesita un servidor que quede prendido y un disco donde guardar el arc
 
 No hace falta cargar variables. Si querés fijar la contraseña inicial desde el arranque, podés agregar `CLAVE_INICIAL`, pero también se cambia en Ajustes.
 
+**Plan gratis de Railway.** Alcanza para este sitio: el servicio se "duerme" después de unos minutos sin visitas y se despierta solo con la siguiente (tarda unos segundos), y el volumen gratis es de 0,5 GB (la base ocupa unos pocos MB). Si se terminara el crédito del mes, el sitio se detiene hasta el mes siguiente pero el volumen se conserva. Fijate que la cuenta figure en el plan **Free** o **Hobby** y no en **Trial**: Railway borra los volúmenes de cuentas de prueba 30 días después de que vence su crédito.
+
 ### Otras opciones
 
 - **Render**: el archivo `render.yaml` crea el servicio con un disco en `/data` (requiere un plan pago con disco).
@@ -165,7 +167,9 @@ docker run -d --name game-discreta -p 3000:3000 -v game-discreta-datos:/data gam
 
 - **Vercel no sirve tal como está**: ejecuta el código en funciones que no tienen un disco que se conserve, así que la base SQLite se perdería. Haría falta pasar los datos a una base externa.
 
-Para respaldar, copiá `game-discreta.db` de `DATA_DIR`.
+### Respaldos
+
+En **Ajustes → Descargar respaldo** cualquier docente baja un archivo `.db` con todo (usuarios, puntos, reclamos, retros, ánimo, perfiles). Conviene bajarlo cada semana y guardarlo en Drive. Para restaurarlo, ese archivo se pone como `game-discreta.db` dentro de `DATA_DIR` con el sitio apagado.
 
 ### Datos de ejemplo
 

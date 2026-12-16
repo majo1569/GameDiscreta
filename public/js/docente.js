@@ -553,7 +553,8 @@ async function modalAsistentes(id) {
 async function vistaAjustes() {
   const [{ ajustes }, { docentes }] = await Promise.all([GET('/api/docente/ajustes'), GET('/api/docente/docentes')]);
   main.innerHTML = `
-    <div class="page-head"><div><h1>Ajustes</h1><p>Contraseña inicial, valores de puntos y docentes de la cátedra.</p></div></div>
+    <div class="page-head"><div><h1>Ajustes</h1><p>Contraseña inicial, valores de puntos y docentes de la cátedra.</p></div>
+      <a class="btn" href="/api/docente/respaldo" download title="Un archivo con todos los datos del sitio: usuarios, puntos, retros, ánimo, perfiles">Descargar respaldo</a></div>
     <div class="grid-2">
       <section class="panel"><h2>Contraseña inicial común</h2>
         <form id="f-clave-ini" class="stack" style="margin-top:12px"><label class="campo">Contraseña inicial<span class="ayuda">La usan los estudiantes importados, los usuarios nuevos y los blanqueos. Todos deben cambiarla al entrar.</span><input class="input" name="clave_inicial" value="${esc(ajustes.clave_inicial)}" minlength="6" required autocomplete="off"></label>
