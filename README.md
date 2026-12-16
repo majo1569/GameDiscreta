@@ -22,7 +22,7 @@ Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (
 | Recorrido | Marcar cada unidad del programa como terminada (con fecha) por comisión. Los estudiantes ven un **grafo dirigido** U1 → U7 que avanza. Al completar las unidades de un nivel, toda la comisión gana la insignia del nivel. |
 | Retros | Crear retros abiertas por un rato (10, 15 o 30 minutos, o programadas). **Repositorio** de todo lo dicho, con accionables (★) y **acciones** (pendiente, en marcha, hecha) que los estudiantes ven. |
 | Actividades | Registro de actividades de gamificación hechas o planificadas (juego en clase, repaso, desafío). Pueden dar puntos y una **insignia a quienes estuvieron**; al cargar asistentes se puede marcar de un toque a quienes dijeron "Hoy fui a clase" ese día. Incluye ideas de juegos para el aula. |
-| Conocé la comisión | El tablero de cada comisión, el mismo resumen que ven los estudiantes. Las respuestas individuales no se muestran. |
+| Conocé la comisión | El tablero de cada comisión, el mismo resumen anónimo que ven los estudiantes. Tocando a un estudiante se abre su ficha, con su perfil completo e insignias. |
 | Ranking | Podio por comisión, ranking general, Copa de comisiones y exportación a CSV. |
 | Ajustes | Contraseña inicial, puntos por acierto, tope diario de juegos, puntos por retro, meta mensual de juegos y docentes. |
 
@@ -31,7 +31,8 @@ Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (
 - **Puntos y rango**: 9 rangos con nombres de la materia. Al subir de rango se desbloquean **accesorios para el avatar**.
 - **Reclamar puntos de clase**: si un profe les dio puntos y no los ven, los piden con qué hicieron, el día y el docente (hasta 10 puntos por aporte y 3 reclamos esperando a la vez, configurable). Ven si está pendiente, aprobado o no aprobado.
 - **Completá tu perfil**: preguntas opcionales (edad, ciudad, con quién viven, si trabajan, si recursan, por qué eligieron la carrera, qué esperan de la materia, tiempo libre, deportes, equipo, géneros de películas, la última serie, un artista, el último libro, una recomendación). Al primer ingreso los lleva al perfil para armar el avatar y responder.
-- **Conocé la comisión**: tablero con edades, ciudades, convivencia, trabajo, lenguajes, frases sobre la carrera, nube del tiempo libre, deportes, hinchadas, géneros, cartelera de series, biblioteca de la comisión, música y recomendaciones.
+- **Perfiles de la comisión**: ven el avatar, el rango, las insignias y las respuestas que cada compañero eligió mostrar.
+- **Conocé la comisión**: tablero anónimo con edades, ciudades, convivencia, trabajo, lenguajes, frases sobre la carrera, nube del tiempo libre, deportes, hinchadas, géneros, cartelera de series, biblioteca de la comisión, música y recomendaciones.
 - **Tu lugar**: el podio de la comisión o, si no están en él, su posición con el de arriba y el de abajo.
 - **Recorrido**: el grafo dirigido de unidades de su comisión.
 - **Juegos**: 15 juegos por unidad, 3 de ellos interactivos. Meta mensual de puntos de juegos y top del mes de la comisión.
@@ -106,10 +107,10 @@ No están atadas a la nota: son un espacio de reflexión. Suman 1 punto por part
 ## Privacidad del perfil
 
 - Todas las preguntas son opcionales.
-- **Nadie ve las respuestas de una persona**: ni los compañeros ni la cátedra. El sitio solo muestra el resumen de toda la comisión, sin nombres (totales, gráficos y frases anónimas).
-- El tablero se abre recién cuando completaron su perfil al menos 5 estudiantes de la comisión.
-- Edad, ciudad, con quién viven, si trabajan y si recursan se muestran además solo cuando esa pregunta tiene al menos 5 respuestas; las ciudades con una sola persona se suman en "Otras ciudades".
-- Lo único individual que se ve es quiénes completaron su perfil (sus avatares arriba del tablero), no qué contestaron.
+- **Cada estudiante elige qué respuestas mostrar**: cada pregunta tiene "Visible en mi perfil" (por defecto, ninguna). Su comisión ve en su perfil el avatar, el rango, las insignias y solo esas respuestas. Hay un botón "Ver cómo me ven".
+- **Los docentes ven el perfil completo** de cada estudiante en su ficha (respuestas e insignias), con la marca de cuáles son visibles.
+- Los gráficos de "Conocé la comisión" son anónimos: suman las respuestas de todos, sin nombres. El tablero se abre con al menos 5 perfiles completos, y edad, ciudad, con quién viven, si trabajan y si recursan necesitan además 5 respuestas en esa pregunta; las ciudades con una sola persona se suman en "Otras ciudades".
+- Solo se pueden ver perfiles de la propia comisión.
 
 ## CSV de inscriptos
 
