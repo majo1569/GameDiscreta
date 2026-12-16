@@ -11,6 +11,7 @@ const { JUEGOS, normalizar, validar, INTERACTIVOS } = require('./games');
 const { inscriptosDesdeCSV } = require('./csv');
 const { FORMATOS } = require('./retros');
 const { ACCESORIOS, accesorioValido } = require('./accesorios');
+const Perfil = require('./perfil');
 // Kit de avatares de AED Studio (el mismo archivo que usa el navegador).
 const AEDAvatar = require('../public/vendor/aed-avatar.global.js');
 
@@ -72,6 +73,7 @@ const diaLocal = offsetDias => new Date(Date.now() + TZ_OFFSET * 3600e3 - offset
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (status, msg) => { throw new HttpError(status, msg); };
 const wrap = fn => (req, res, next) => { try { const r = fn(req, res, next); if (r && r.then) r.catch(next); } catch (e) { next(e); } };
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const esFecha = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 function usuarioActual(req) {
@@ -122,7 +124,7 @@ app.post('/api/logout', (req, res) => { req.session = null; res.json({ ok: true 
 app.get('/api/me', wrap((req, res) => {
   const u = usuarioActual(req);
   if (!u) return res.status(401).json({ error: 'Sin sesión.' });
-  res.json({ user: publicUser(u) });
+  res.json({ user: publicUser(u), reclamosPendientes: u.role === 'docente' ? reclamosPendientes() : undefined });
 }));
 app.post('/api/password', wrap((req, res) => {
   const u = usuarioActual(req);
@@ -216,6 +218,8 @@ app.get('/api/alumno/resumen', auth('alumno'), wrap((req, res) => {
     juegosMes: juegosDelMes(u.id),
     proximoAccesorio: proximoAcc ? { ...proximoAcc, puntos: G.RANGOS[proximoAcc.rango - 1].min } : null,
     retrosAbiertas: retrosPara(u).filter(r => r.estado === 'abierta' && !r.participe).length,
+    reclamos: reclamosDe(u.id, 4),
+    perfil: { respondidas: Perfil.respondidas(Perfil.leerPerfil(u.id).datos), total: Perfil.PREGUNTAS.length, meta: Perfil.PARA_INSIGNIA },
     actividades: db.prepare(`SELECT titulo, descripcion, tipo, fecha FROM actividades WHERE estado = 'planificada' AND fecha >= ?
                              AND (comision_id IS NULL OR comision_id = ?) ORDER BY fecha LIMIT 3`).all(hoyLocal(), u.comision_id || -1),
   });
@@ -355,6 +359,69 @@ app.delete('/api/retros/:id/items/:itemId', auth('alumno'), wrap((req, res) => {
 }));
 
 /* ============ DOCENTE ============ */
+
+/* ---------- Reclamos de puntos de clase (estudiantes) ---------- */
+const reclamosPendientes = () => db.prepare("SELECT COUNT(*) n FROM reclamos r JOIN users u ON u.id = r.user_id WHERE r.estado = 'pendiente' AND u.activo = 1").get().n;
+const reclamosDe = (userId, limite = 15) => db.prepare(`SELECT r.id, r.puntos, r.motivo, r.fecha_clase, r.estado, r.puntos_aprobados, r.respuesta, r.created_at, r.resuelto_at,
+    d.nombre docente, rp.nombre resuelto_por FROM reclamos r LEFT JOIN users d ON d.id = r.docente_id LEFT JOIN users rp ON rp.id = r.resuelto_por
+    WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT ?`).all(userId, limite);
+const docentesActivos = () => db.prepare("SELECT id, nombre FROM users WHERE role = 'docente' AND activo = 1 ORDER BY nombre COLLATE NOCASE").all();
+
+app.get('/api/reclamos', auth('alumno'), wrap((req, res) => res.json({
+  reclamos: reclamosDe(req.user.id), docentes: docentesActivos(), hoy: hoyLocal(), desde: diaLocal(30),
+  tope: getSettingInt('tope_reclamo'), maxPendientes: getSettingInt('reclamos_pendientes_max'),
+})));
+app.post('/api/reclamos', auth('alumno'), wrap((req, res) => {
+  const tope = getSettingInt('tope_reclamo');
+  const puntos = parseInt(req.body.puntos, 10);
+  const motivo = String(req.body.motivo || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const fecha = String(req.body.fecha_clase || '');
+  const docenteId = req.body.docente_id ? parseInt(req.body.docente_id, 10) : null;
+  if (!tope) fail(403, 'La cátedra desactivó los reclamos de puntos por ahora.');
+  if (!(puntos >= 1 && puntos <= tope)) fail(400, `Podés reclamar entre 1 y ${tope} puntos por aporte.`);
+  if (motivo.length < 5) fail(400, 'Contá qué hiciste, para que la cátedra lo reconozca.');
+  if (!esFecha(fecha) || fecha > hoyLocal()) fail(400, 'Elegí el día de la clase (no puede ser un día futuro).');
+  if (fecha < diaLocal(30)) fail(400, 'Solo se pueden reclamar puntos de clases de los últimos 30 días.');
+  if (docenteId && !db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'docente' AND activo = 1").get(docenteId)) fail(400, 'Elegí un docente de la lista.');
+  const pendientes = db.prepare("SELECT COUNT(*) n FROM reclamos WHERE user_id = ? AND estado = 'pendiente'").get(req.user.id).n;
+  const max = getSettingInt('reclamos_pendientes_max');
+  if (pendientes >= max) fail(409, `Ya tenés ${plural(pendientes, 'reclamo pendiente', 'reclamos pendientes')}. Esperá a que la cátedra los revise.`);
+  if (db.prepare("SELECT 1 FROM reclamos WHERE user_id = ? AND fecha_clase = ? AND motivo = ? AND estado != 'rechazado'").get(req.user.id, fecha, motivo)) fail(409, 'Ya reclamaste ese aporte.');
+  const info = db.prepare('INSERT INTO reclamos (user_id, puntos, motivo, fecha_clase, docente_id) VALUES (?,?,?,?,?)').run(req.user.id, puntos, motivo, fecha, docenteId);
+  res.json({ id: info.lastInsertRowid, reclamos: reclamosDe(req.user.id) });
+}));
+app.delete('/api/reclamos/:id', auth('alumno'), wrap((req, res) => {
+  const r = db.prepare("DELETE FROM reclamos WHERE id = ? AND user_id = ? AND estado = 'pendiente'").run(req.params.id, req.user.id);
+  if (!r.changes) fail(409, 'Ese reclamo ya fue revisado y no se puede cancelar.');
+  res.json({ reclamos: reclamosDe(req.user.id) });
+}));
+
+/* ---------- Perfil y "Conocé la comisión" ---------- */
+const personaPublica = r => ({ nombre: nombrePublico(r), avatar: avatarDe({ ...r, role: 'alumno' }), accesorio: r.accesorio || null });
+app.get('/api/me/perfil', auth('alumno'), wrap((req, res) => {
+  const p = Perfil.leerPerfil(req.user.id);
+  res.json({ ...p, preguntas: Perfil.PREGUNTAS, meta: Perfil.PARA_INSIGNIA, minGrupo: Perfil.MIN_GRUPO });
+}));
+app.put('/api/me/perfil', auth('alumno'), wrap((req, res) => {
+  let datos;
+  try { datos = Perfil.validarPerfil(req.body.datos || {}); } catch (e) { fail(400, e.message); }
+  const mostrar = req.body.mostrar_nombre === false ? 0 : 1;
+  db.prepare(`INSERT INTO perfiles (user_id, datos, mostrar_nombre, updated_at) VALUES (?,?,?,?)
+              ON CONFLICT(user_id) DO UPDATE SET datos = excluded.datos, mostrar_nombre = excluded.mostrar_nombre, updated_at = excluded.updated_at`)
+    .run(req.user.id, JSON.stringify(datos), mostrar, now());
+  res.json({ respondidas: Perfil.respondidas(datos), meta: Perfil.PARA_INSIGNIA });
+}));
+app.get('/api/conoce', auth(), wrap((req, res) => {
+  const esDoc = req.user.role === 'docente';
+  const comisionId = esDoc ? parseInt(req.query.comision, 10) : req.user.comision_id;
+  if (!comisionId) fail(404, esDoc ? 'Elegí una comisión.' : 'Todavía no tenés comisión asignada.');
+  const c = db.prepare('SELECT id, nombre FROM comisiones WHERE id = ?').get(comisionId);
+  if (!c) fail(404, 'No encontramos esa comisión.');
+  // Para el resto de la comisión, accesorio solo si está desbloqueado.
+  const persona = r => ({ ...personaPublica(r), accesorio: accesorioDe({ ...r, role: 'alumno' }) });
+  res.json({ comision: c, ...Perfil.conoceComision(comisionId, persona, hoyLocal()), miPerfil: esDoc ? null : Perfil.respondidas(Perfil.leerPerfil(req.user.id).datos) });
+}));
+
 const D = express.Router();
 D.use(auth('docente'));
 
@@ -382,7 +449,11 @@ D.get('/resumen', wrap((req, res) => {
   const actividades = db.prepare(`SELECT a.id, a.titulo, a.fecha, a.tipo, c.nombre comision FROM actividades a LEFT JOIN comisiones c ON c.id = a.comision_id
                                   WHERE a.estado = 'planificada' ORDER BY a.fecha LIMIT 5`).all();
   const accionesPendientes = db.prepare("SELECT COUNT(*) n FROM acciones WHERE estado != 'hecha'").get().n;
-  res.json({ comisiones, retrosAbiertas: retros, actividades, accionesPendientes, copa: G.copaComisiones(), unidadesTotal: db.prepare('SELECT COUNT(*) n FROM unidades').get().n, mes: G.nombreMes(mes) });
+  for (const c of comisiones) {
+    c.reclamos = db.prepare("SELECT COUNT(*) n FROM reclamos r JOIN users u ON u.id = r.user_id WHERE r.estado = 'pendiente' AND u.comision_id = ? AND u.activo = 1").get(c.id).n;
+    c.perfiles = db.prepare("SELECT COUNT(*) n FROM perfiles p JOIN users u ON u.id = p.user_id WHERE u.comision_id = ? AND u.activo = 1 AND p.datos != '{}'").get(c.id).n;
+  }
+  res.json({ reclamosPendientes: reclamosPendientes(), comisiones, retrosAbiertas: retros, actividades, accionesPendientes, copa: G.copaComisiones(), unidadesTotal: db.prepare('SELECT COUNT(*) n FROM unidades').get().n, mes: G.nombreMes(mes) });
 }));
 
 // Comisiones y estudiantes
@@ -548,6 +619,8 @@ D.delete('/puntos/:id', wrap((req, res) => {
   if (!p) fail(404, 'No encontramos ese movimiento.');
   if (p.ref && p.ref.startsWith('actividad:')) fail(409, 'Estos puntos vienen de una actividad: quitá al estudiante de los asistentes en Actividades.');
   db.prepare('DELETE FROM points WHERE id = ?').run(p.id);
+  if (p.ref && p.ref.startsWith('reclamo:'))
+    db.prepare("UPDATE reclamos SET estado = 'rechazado', puntos_aprobados = NULL, respuesta = 'La cátedra quitó estos puntos.', resuelto_por = ?, resuelto_at = ? WHERE id = ?").run(req.user.id, now(), parseInt(p.ref.slice(8), 10));
   res.json({ ok: true });
 }));
 
@@ -731,6 +804,65 @@ D.put('/actividades/:id/asistentes', wrap((req, res) => {
   const coms = new Set(db.prepare('SELECT DISTINCT u.comision_id c FROM actividad_asistentes x JOIN users u ON u.id = x.user_id WHERE x.actividad_id = ?').all(a.id).map(r => r.c).filter(Boolean));
   coms.forEach(c => G.ranking(c));
   res.json({ ok: true, asistentes: ids.length });
+}));
+
+// Reclamos de puntos de clase
+D.get('/reclamos', wrap((req, res) => {
+  const estado = ['pendiente', 'aprobado', 'rechazado'].includes(req.query.estado) ? req.query.estado : 'pendiente';
+  const c = req.query.comision ? parseInt(req.query.comision, 10) : null;
+  const mios = req.query.mios === '1';
+  const filtros = ['r.estado = ?', 'u.activo = 1'], args = [estado];
+  if (c) { filtros.push('u.comision_id = ?'); args.push(c); }
+  if (mios) { filtros.push('r.docente_id = ?'); args.push(req.user.id); }
+  const rows = db.prepare(`SELECT r.*, u.nombre, u.legajo, u.avatar, u.accesorio, u.comision_id, c.nombre comision, d.nombre docente, rp.nombre resuelto_nombre,
+      (SELECT COALESCE(SUM(p.amount),0) FROM points p WHERE p.user_id = r.user_id AND p.category IN ('participacion','bonus')
+         AND ${fechaLocalSQL('p.created_at')} = r.fecha_clase AND (p.ref IS NULL OR p.ref != 'reclamo:' || r.id)) ya_ese_dia
+    FROM reclamos r JOIN users u ON u.id = r.user_id LEFT JOIN comisiones c ON c.id = u.comision_id
+    LEFT JOIN users d ON d.id = r.docente_id LEFT JOIN users rp ON rp.id = r.resuelto_por
+    WHERE ${filtros.join(' AND ')} ORDER BY ${estado === 'pendiente' ? 'r.created_at' : 'r.resuelto_at DESC'} LIMIT 300`).all(...args)
+    .map(r => ({ id: r.id, user_id: r.user_id, nombre: r.nombre, legajo: r.legajo, avatar: avatarDe({ ...r, role: 'alumno' }), comision: r.comision, comision_id: r.comision_id,
+      puntos: r.puntos, motivo: r.motivo, fecha_clase: r.fecha_clase, docente: r.docente, docente_id: r.docente_id, para_mi: r.docente_id === req.user.id,
+      created_at: r.created_at, estado: r.estado, puntos_aprobados: r.puntos_aprobados, respuesta: r.respuesta, resuelto_por: r.resuelto_nombre, resuelto_at: r.resuelto_at, ya_ese_dia: r.ya_ese_dia }));
+  const porComision = db.prepare(`SELECT u.comision_id id, COUNT(*) n FROM reclamos r JOIN users u ON u.id = r.user_id
+                                  WHERE r.estado = 'pendiente' AND u.activo = 1 GROUP BY u.comision_id`).all();
+  const paraMi = db.prepare("SELECT COUNT(*) n FROM reclamos r JOIN users u ON u.id = r.user_id WHERE r.estado = 'pendiente' AND u.activo = 1 AND r.docente_id = ?").get(req.user.id).n;
+  res.json({ reclamos: rows, pendientes: reclamosPendientes(), porComision, paraMi, tope: getSettingInt('tope_reclamo') });
+}));
+D.post('/reclamos/resolver', wrap((req, res) => {
+  const accion = req.body.accion;
+  if (!['aprobar', 'rechazar'].includes(accion)) fail(400, 'Acción no válida.');
+  const items = (Array.isArray(req.body.items) ? req.body.items : []).map(i => ({ id: parseInt(i.id, 10), puntos: i.puntos == null ? null : parseInt(i.puntos, 10) })).filter(i => i.id);
+  if (!items.length) fail(400, 'Elegí al menos un reclamo.');
+  const respuesta = String(req.body.respuesta || '').replace(/\s+/g, ' ').trim().slice(0, 160) || null;
+  for (const i of items) if (accion === 'aprobar' && i.puntos != null && !(i.puntos >= 1 && i.puntos <= 1000)) fail(400, 'Los puntos a aprobar tienen que estar entre 1 y 1000.');
+  const get = db.prepare("SELECT * FROM reclamos WHERE id = ? AND estado = 'pendiente'");
+  const insP = db.prepare("INSERT OR IGNORE INTO points (user_id, amount, category, reason, ref, created_by) VALUES (?,?,'participacion',?,?,?)");
+  const upd = db.prepare('UPDATE reclamos SET estado = ?, puntos_aprobados = ?, respuesta = ?, resuelto_por = ?, resuelto_at = ? WHERE id = ?');
+  const coms = new Set();
+  let hechos = 0;
+  db.transaction(() => {
+    for (const i of items) {
+      const r = get.get(i.id);
+      if (!r) continue; // ya lo resolvió otro docente
+      const t = now();
+      if (accion === 'aprobar') {
+        const pts = i.puntos || r.puntos;
+        insP.run(r.user_id, pts, `${r.motivo} (clase del ${r.fecha_clase.split('-').reverse().slice(0, 2).join('/')})`.slice(0, 140), 'reclamo:' + r.id, req.user.id);
+        upd.run('aprobado', pts, respuesta, req.user.id, t, r.id);
+      } else upd.run('rechazado', null, respuesta, req.user.id, t, r.id);
+      const u = db.prepare('SELECT comision_id FROM users WHERE id = ?').get(r.user_id);
+      if (u && u.comision_id) coms.add(u.comision_id);
+      hechos++;
+    }
+  })();
+  coms.forEach(c => G.ranking(c));
+  res.json({ ok: true, cantidad: hechos, omitidos: items.length - hechos, pendientes: reclamosPendientes() });
+}));
+
+D.get('/alumnos/:id/perfil', wrap((req, res) => {
+  const u = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'alumno'").get(req.params.id);
+  if (!u) fail(404, 'No encontramos ese estudiante.');
+  res.json({ ...Perfil.leerPerfil(u.id), preguntas: Perfil.PREGUNTAS });
 }));
 
 // Ajustes

@@ -18,15 +18,20 @@ Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (
 | Panel | Por comisión: estudiantes que ya ingresaron, unidades terminadas, ánimo del día, preguntas de juegos del mes y podio. Retros abiertas, próximas actividades y acciones pendientes. |
 | Alumnos | Comisiones, importación de CSV, alta individual, ficha de cada estudiante (puntos, historial con motivo y docente, insignias, ánimo de 6 semanas, clases, juegos, retros), contraseña y edición. Gráfico de ánimo y asistencia de la comisión en las últimas 2 semanas. |
 | Puntos | Dar o descontar puntos a varios estudiantes a la vez. **El motivo es obligatorio** y lo ve el estudiante. Hay motivos rápidos y categorías (participación, desafío, trabajo de campo, bonus, ajuste). |
+| Reclamos | Los puntos de clase que piden los estudiantes. Se aprueban con un clic, de a uno o todos los seleccionados, y se puede cambiar la cantidad antes de aprobar. Se filtran por comisión o por "los que me nombran", y avisa si ese día ya tenía puntos cargados. El menú muestra cuántos esperan. |
 | Recorrido | Marcar cada unidad del programa como terminada (con fecha) por comisión. Los estudiantes ven un **grafo dirigido** U1 → U7 que avanza. Al completar las unidades de un nivel, toda la comisión gana la insignia del nivel. |
 | Retros | Crear retros abiertas por un rato (10, 15 o 30 minutos, o programadas). **Repositorio** de todo lo dicho, con accionables (★) y **acciones** (pendiente, en marcha, hecha) que los estudiantes ven. |
 | Actividades | Registro de actividades de gamificación hechas o planificadas (juego en clase, repaso, desafío). Pueden dar puntos y una **insignia a quienes estuvieron**; al cargar asistentes se puede marcar de un toque a quienes dijeron "Hoy fui a clase" ese día. Incluye ideas de juegos para el aula. |
+| Conocé la comisión | El tablero de cada comisión (el mismo que ven los estudiantes). En la ficha de cada estudiante están sus respuestas del perfil. |
 | Ranking | Podio por comisión, ranking general, Copa de comisiones y exportación a CSV. |
 | Ajustes | Contraseña inicial, puntos por acierto, tope diario de juegos, puntos por retro, meta mensual de juegos y docentes. |
 
 ### Estudiantes
 - **Ánimo del día** (franja destacada del inicio): cómo se sintieron hoy (5 caras) y si fueron a clase, con un tracker de las últimas 4 semanas.
 - **Puntos y rango**: 9 rangos con nombres de la materia. Al subir de rango se desbloquean **accesorios para el avatar**.
+- **Reclamar puntos de clase**: si un profe les dio puntos y no los ven, los piden con qué hicieron, el día y el docente (hasta 10 puntos por aporte y 3 reclamos esperando a la vez, configurable). Ven si está pendiente, aprobado o no aprobado.
+- **Completá tu perfil**: preguntas opcionales (edad, ciudad, con quién viven, si trabajan, si recursan, por qué eligieron la carrera, qué esperan de la materia, tiempo libre, deportes, equipo, géneros de películas, la última serie, un artista, el último libro, una recomendación). Al primer ingreso los lleva al perfil para armar el avatar y responder.
+- **Conocé la comisión**: tablero con edades, ciudades, convivencia, trabajo, lenguajes, frases sobre la carrera, nube del tiempo libre, deportes, hinchadas, géneros, cartelera de series, biblioteca de la comisión, música y recomendaciones.
 - **Tu lugar**: el podio de la comisión o, si no están en él, su posición con el de arriba y el de abajo.
 - **Recorrido**: el grafo dirigido de unidades de su comisión.
 - **Juegos**: 15 juegos por unidad, 3 de ellos interactivos. Meta mensual de puntos de juegos y top del mes de la comisión.
@@ -41,11 +46,13 @@ Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (
 | Juegos | 1 por respuesta correcta, hasta 10 por día | Ajustes |
 | Retrospectiva | 1 por participar (una vez por retro) | Ajustes |
 | Actividad en clase | Los que defina la actividad, a quienes estuvieron | Actividades |
+| Reclamo aprobado | Los que apruebe el docente (categoría participación) | Tope por reclamo en Ajustes |
 
 ## Insignias
 
 - **Recorrido:** Nivel I, II y III (la comisión terminó las unidades del nivel).
-- **En clase:** Primera mano levantada (primer punto por participar), Presente (5 clases marcadas), Bitácora (ánimo registrado 7 días).
+- **En clase:** Primera mano levantada (primer punto por participar), Lo dije en clase (primer reclamo aprobado), Presente (5 clases marcadas), Bitácora (ánimo registrado 7 días).
+- **Comunidad:** Perfil completo (12 preguntas respondidas).
 - **Ranking:** Llegué al podio y Primer lugar (quedan aunque después baje).
 - **Retros:** Primer aporte y Circuito de retros (3 retros).
 - **Juegos:** Medio centenar (50 preguntas), Doscientas, Tres días seguidos, Semana completa, Lámpara encendida, Pintor de Venn, Ruta más corta, Fila verdadera, Camino de 5, Camino hamiltoniano, Grafo completo (5 días distintos), Recorrido euleriano (todos los juegos).
@@ -96,6 +103,14 @@ No están atadas a la nota: son un espacio de reflexión. Suman 1 punto por part
 | El velero | Viento · Ancla · Rocas · Isla | Anticipar riesgos antes de un parcial |
 | Reflexión del examen | Qué hice bien · Qué me faltó · Qué voy a hacer distinto · Qué le pido a los profes | Aprender de un parcial más allá de la nota |
 
+## Privacidad del perfil
+
+- Todas las preguntas son opcionales.
+- Edad, ciudad, con quién viven, si trabajan y si recursan **solo se muestran agrupados y cuando respondieron al menos 5** de la comisión; las ciudades con una sola persona se suman en "Otras ciudades".
+- Las frases sobre la carrera se muestran sin nombre.
+- Pelis, libros, música y recomendaciones muestran el avatar de quien las eligió, salvo que desmarque "Mostrar mi nombre".
+- La cátedra ve las respuestas de cada estudiante en su ficha. El formulario lo explica.
+
 ## CSV de inscriptos
 
 Sirve una planilla de Excel o Google Sheets guardada como CSV, con coma o punto y coma, con o sin encabezado:
@@ -144,7 +159,7 @@ DATA_DIR=./demo-data npm run demo
 DATA_DIR=./demo-data npm start
 ```
 
-Crea 3 comisiones con 12 estudiantes (legajos desde 27801, contraseña `demo1234`), ánimo de 4 semanas y puntos. No lo corras sobre la base real.
+Crea 3 comisiones con 12 estudiantes (legajos desde 27801, contraseña `demo1234`), ánimo de 4 semanas, puntos, perfiles y reclamos. No lo corras sobre la base real.
 
 ## Estructura
 
@@ -155,9 +170,10 @@ src/gamification.js  Rangos, insignias, ranking, recorrido y metas del mes
 src/games.js         Generadores y validación de los juegos
 src/retros.js        Formatos de retrospectiva (columnas, cómo y para qué)
 src/accesorios.js    Accesorios del avatar por rango
+src/perfil.js        Preguntas del perfil y resumen de "Conocé la comisión"
 src/csv.js           Lectura del CSV de inscriptos
 public/              Sitio (HTML, CSS y JavaScript sin dependencias)
-public/js/           Vistas comunes, de estudiantes y de docentes
+public/js/           Vistas comunes, de estudiantes, de docentes y de comunidad (reclamos y perfil)
 public/visuales.js   Dibujos: insignias, accesorios, Venn, llaves, compuertas, grafos y árboles
 public/vendor/       Kit de avatares de AED Studio
 scripts/demo.js      Datos de ejemplo

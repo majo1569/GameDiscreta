@@ -12,6 +12,7 @@ async function vistaInicioAlumno() {
   const pa = r.proximoAccesorio;
   main.innerHTML = `
     <section class="animo-franja" id="animo"></section>
+    ${r.perfil.respondidas < r.perfil.meta ? `<div class="aviso-perfil"><span>${icono('perfil', 40)}</span><span><b>${r.perfil.respondidas ? 'Terminá tu perfil' : 'Completá tu perfil'}</b><br><span class="small">Contanos de vos y aparecé en <a href="#/comision">Conocé la ${esc(USER.comision || 'comisión')}</a>. ${r.perfil.respondidas ? `Vas ${r.perfil.respondidas} de ${r.perfil.meta} para la insignia.` : 'Son dos minutos.'}</span></span><a class="btn chico" href="#/perfil">Completar</a></div>` : ''}
     ${r.retrosAbiertas ? `<div class="aviso-retro" style="margin-top:18px"><span><b>Hay una retrospectiva abierta.</b> Contanos cómo viene la cursada antes de que cierre.</span><a class="btn resaltado chico" href="#/retros">Participar</a></div>` : ''}
     <section class="panel hero-alumno" style="margin-top:18px">
       <div class="hero-top">
@@ -40,6 +41,7 @@ async function vistaInicioAlumno() {
         <section class="panel"><div class="mapa-head"><h2>Insignias</h2><span class="small muted">${r.insignias.filter(i => i.ganada).length} ganadas</span></div>${insigniasHTML(r.insignias)}</section>
       </div>
       <div class="stack">
+        <section class="panel" id="reclamos-box">${reclamosAlumnoHTML(r.reclamos)}</section>
         <section class="panel"><h2>Tu lugar</h2>${tuLugarHTML(r.podio)}</section>
         ${r.actividades.length ? `<section class="panel"><h2>Próximas actividades</h2><ul class="lista-mov">${r.actividades.map(a => `<li><span>${icono('estrella', 28)}</span><span style="flex:1"><b>${esc(a.titulo)}</b>${a.descripcion ? `<br><span class="small muted">${esc(a.descripcion)}</span>` : ''}</span><span class="small muted">${esc(fmtFechaLarga(a.fecha))}</span></li>`).join('')}</ul></section>` : ''}
         <section class="panel"><h2>Últimos movimientos</h2>
@@ -51,6 +53,7 @@ async function vistaInicioAlumno() {
       </div>
     </div>`;
   pintarAnimo($('#animo'), an);
+  conectarReclamosAlumno($('#reclamos-box'));
 }
 
 function tuLugarHTML(p) {

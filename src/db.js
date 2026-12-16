@@ -157,6 +157,31 @@ CREATE TABLE IF NOT EXISTS game_rounds (
 );
 CREATE INDEX IF NOT EXISTS idx_rounds_user ON game_rounds(user_id, answered_at);
 
+-- Reclamos de puntos de clase: el estudiante lo pide y un docente lo aprueba o rechaza.
+CREATE TABLE IF NOT EXISTS reclamos (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  puntos INTEGER NOT NULL,
+  motivo TEXT NOT NULL,
+  fecha_clase TEXT NOT NULL,
+  docente_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','aprobado','rechazado')),
+  puntos_aprobados INTEGER,
+  respuesta TEXT,
+  resuelto_por INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resuelto_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reclamos_estado ON reclamos(estado, created_at);
+
+-- Perfil "Conocé la comisión": respuestas opcionales (JSON).
+CREATE TABLE IF NOT EXISTS perfiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  datos TEXT NOT NULL DEFAULT '{}',
+  mostrar_nombre INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -190,9 +215,11 @@ const DEFAULT_SETTINGS = {
   tope_diario_juegos: '10',
   puntos_retro: '1',
   meta_mensual_juegos: '30',
+  tope_reclamo: '10',
+  reclamos_pendientes_max: '3',
   clave_inicial: process.env.CLAVE_INICIAL || 'discreta2027',
 };
-const AJUSTES_NUMERICOS = ['puntos_por_acierto', 'tope_diario_juegos', 'puntos_retro', 'meta_mensual_juegos'];
+const AJUSTES_NUMERICOS = ['puntos_por_acierto', 'tope_diario_juegos', 'puntos_retro', 'meta_mensual_juegos', 'tope_reclamo', 'reclamos_pendientes_max'];
 const insSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
 

@@ -1,5 +1,6 @@
 // Rangos, insignias, ranking y recorrido.
 const { db, getSettingInt } = require('./db');
+const Perfil = require('./perfil');
 const TZ = parseInt(process.env.TZ_OFFSET_HOURS || '-3', 10);
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const mesLocal = () => new Date(Date.now() + TZ * 3600e3).toISOString().slice(0, 7);
@@ -107,10 +108,12 @@ const INSIGNIAS = [
   { id: 'primer-punto-clase', grupo: 'En clase', nombre: 'Primera mano levantada', desc: 'Sumaste tu primer punto por participar en clase.', icono: 'masuno' },
   { id: 'presente-5', grupo: 'En clase', nombre: 'Presente', desc: 'Marcaste que fuiste a clase 5 veces.', icono: 'presente' },
   { id: 'bitacora', grupo: 'En clase', nombre: 'Bitácora', desc: 'Registraste cómo te sentías en 7 días distintos.', icono: 'bitacora' },
+  { id: 'reclamo-ok', grupo: 'En clase', nombre: 'Lo dije en clase', desc: 'La cátedra aprobó un reclamo tuyo de puntos de clase.', icono: 'reclamo' },
   { id: 'podio', grupo: 'Ranking', nombre: 'Llegué al podio', desc: 'Estuviste alguna vez entre los 3 primeros de tu comisión.', icono: 'podio' },
   { id: 'primer-lugar', grupo: 'Ranking', nombre: 'Primer lugar', desc: 'Estuviste alguna vez en el primer lugar de tu comisión.', icono: 'primero' },
   { id: 'aporte-retro', grupo: 'Retrospectivas', nombre: 'Primer aporte', desc: 'Escribiste tu primer comentario en una retrospectiva.', icono: 'aporte' },
   { id: 'retro-3', grupo: 'Retrospectivas', nombre: 'Circuito de retros', desc: 'Participaste de 3 retrospectivas.', icono: 'ciclo3' },
+  { id: 'perfil-completo', grupo: 'Comunidad', nombre: 'Perfil completo', desc: `Respondiste al menos ${Perfil.PARA_INSIGNIA} preguntas de tu perfil para "Conocé la comisión".`, icono: 'perfil', meta: Perfil.PARA_INSIGNIA },
   { id: 'preguntas-50', grupo: 'Juegos', nombre: 'Medio centenar', desc: 'Respondiste 50 preguntas en los juegos.', icono: 'cincuenta', meta: 50 },
   { id: 'preguntas-200', grupo: 'Juegos', nombre: 'Doscientas', desc: 'Respondiste 200 preguntas en los juegos.', icono: 'doscientas', meta: 200 },
   { id: 'dias-3', grupo: 'Juegos', nombre: 'Tres días seguidos', desc: 'Jugaste 3 días seguidos.', icono: 'cadena3' },
@@ -165,6 +168,12 @@ function insigniasDe(user, totalJuegos) {
   const clases = db.prepare('SELECT COUNT(*) n FROM animo WHERE user_id = ? AND clase = 1').get(user.id).n;
   if (clases >= 5) marcar('presente-5');
   if (an.dias >= 7) marcar('bitacora');
+
+  const rec = db.prepare("SELECT MIN(resuelto_at) f FROM reclamos WHERE user_id = ? AND estado = 'aprobado'").get(user.id);
+  if (rec.f) marcar('reclamo-ok', rec.f);
+  const resp = Perfil.respondidas(Perfil.leerPerfil(user.id).datos);
+  progreso['perfil-completo'] = Math.min(Perfil.PARA_INSIGNIA, resp);
+  if (resp >= Perfil.PARA_INSIGNIA) marcar('perfil-completo');
 
   const retros = db.prepare('SELECT COUNT(*) n FROM retro_participacion WHERE user_id = ?').get(user.id).n;
   if (retros >= 3) marcar('retro-3');

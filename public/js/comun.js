@@ -209,12 +209,12 @@ function conectarCambioClave(onOk) {
 }
 
 /* ================= Perfil (avatar, accesorios, apodo, contraseña) ================= */
-async function vistaPerfil() {
+async function vistaPerfil(modo) {
   const rol = rolDe(USER);
   main.innerHTML = `<div class="page-head"><div><h1>Tu perfil</h1><p>${esc(USER.nombre)} · usuario ${esc(USER.legajo)}${USER.comision ? ' · ' + esc(USER.comision) : ''}
       <span class="aed-chip ${rol}">${rol === 'profe' ? 'Profe' : 'Estudiante'}</span></p></div></div>
     <section class="panel" id="avatar-builder"></section>
-    ${USER.role === 'alumno' ? '<section class="panel" id="accesorios" style="margin-top:18px"></section>' : ''}
+    ${USER.role === 'alumno' ? '<section class="panel" id="accesorios" style="margin-top:18px"></section><section class="panel" id="perfil-comision" style="margin-top:18px"></section>' : ''}
     <div class="grid-2" style="margin-top:18px">
       ${USER.role === 'alumno' ? `<section class="panel"><h2>Apodo para el ranking</h2><p class="muted" style="margin-top:8px">Si elegís un apodo, tus compañeros lo ven en el podio en lugar de tu nombre. La cátedra siempre ve tu nombre.</p>
         <form id="f-alias" class="stack" style="margin-top:14px"><label class="campo">Apodo<input class="input" name="alias" maxlength="24" value="${esc(USER.alias || '')}" placeholder="Ej.: El Tautólogo"></label>
@@ -230,7 +230,7 @@ async function vistaPerfil() {
   }
   if (!window.AEDAvatar) { $('#avatar-builder').innerHTML = '<p class="muted">No se pudo cargar el constructor de avatares.</p>'; return; }
   const ctl = constructorAvatar($('#avatar-builder'), rol);
-  if (USER.role === 'alumno') await pintarAccesorios($('#accesorios'), ctl);
+  if (USER.role === 'alumno') await Promise.all([pintarAccesorios($('#accesorios'), ctl), seccionPerfilComision($('#perfil-comision'), modo === 'bienvenida')]);
 }
 
 async function pintarAccesorios(box, ctl) {

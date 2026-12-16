@@ -10,9 +10,11 @@ const sinComisiones = () => { main.innerHTML = `<section class="panel vacio-esta
 /* ================= Panel ================= */
 async function vistaPanel() {
   const r = await GET('/api/docente/resumen');
+  RECLAMOS_PEND = r.reclamosPendientes; pintarTopbar();
   main.innerHTML = `
     <div class="page-head"><div><h1>Hola, ${esc(USER.nombre)}</h1><p>${plural(r.comisiones.length, 'comisión', 'comisiones')} · ${r.comisiones.reduce((s, c) => s + c.alumnos, 0)} estudiantes</p></div>
       <div class="btn-row"><a class="btn" href="#/actividades">Registrar actividad</a><a class="btn" href="#/retros">Abrir una retro</a><a class="btn primario" href="#/puntos">Dar puntos</a></div></div>
+    ${r.reclamosPendientes ? `<div class="aviso-reclamos"><span><b>${plural(r.reclamosPendientes, 'reclamo de puntos espera', 'reclamos de puntos esperan')} tu OK.</b> Son puntos que los estudiantes dicen haber ganado en clase.</span><a class="btn primario chico" href="#/reclamos">Revisar</a></div>` : ''}
     ${r.retrosAbiertas.map(x => `<div class="aviso-retro" style="margin-bottom:14px"><span><b>${esc(x.titulo)}</b> está abierta · cierra en <span class="reloj" style="color:#fff;font-size:1rem" data-cierra="${esc(x.closes_at)}"></span></span><a class="btn resaltado chico" href="#/retros">Ver respuestas</a></div>`).join('')}
     ${r.comisiones.length ? `<div class="comisiones-cards">${r.comisiones.map(c => `
       <section class="panel"><div class="mapa-head"><h2>${esc(c.nombre)}</h2><a class="small" href="#/alumnos/${c.id}">Ver alumnos</a></div>
@@ -22,6 +24,7 @@ async function vistaPanel() {
         <div><span class="small muted">Ánimo hoy</span>${c.hoy.registros ? `<span class="kpi-cara">${cara(Math.round(c.hoy.promedio), 26)}<b>${String(c.hoy.promedio).replace('.', ',')}</b></span><span class="small muted">${plural(c.hoy.registros, 'registro')} · ${c.hoy.clase} en clase</span>` : '<b>—</b><span class="small muted">sin registros</span>'}</div>
         <div><span class="small muted">Juegos en ${esc(r.mes.split(' ')[0])}</span><b>${c.juegosMes.preguntas}</b><span class="small muted">${plural(c.juegosMes.jugadores, 'estudiante')}</span></div>
       </div>
+      <p class="small card-links">${c.reclamos ? `<a href="#/reclamos" class="etiqueta pend">${plural(c.reclamos, 'reclamo', 'reclamos')}</a> ` : ''}<a href="#/comision/${c.id}">Conocé la ${esc(c.nombre)}</a> <span class="muted">· ${plural(c.perfiles, 'perfil', 'perfiles')}</span></p>
       ${c.podio.length && c.podio[0].puntos > 0 ? `<ol class="mini-podio">${c.podio.map(p => `<li><span class="p">${p.posicion}</span>${avatarHTML(p.avatar, 28, 'estudiante', p.accesorio)}<span class="n">${esc(p.nombre)}</span><b>${p.puntos}</b></li>`).join('')}</ol>` : '<p class="small muted" style="margin-top:12px">Sin puntos todavía.</p>'}
       </section>`).join('')}</div>`
       : `<section class="panel vacio-estado"><h3>Empezá creando una comisión</h3><p>Después vas a poder importar el CSV de inscriptos.</p><p style="margin-top:16px"><a class="btn primario" href="#/alumnos">Crear comisión</a></p></section>`}
@@ -86,7 +89,7 @@ async function detalleComision(c, comisiones) {
   const pendientes = alumnos.filter(a => a.must_change).length;
   box.innerHTML = `
     <div class="mapa-head"><div><h2>${esc(c.nombre)}</h2><p class="small muted" style="margin-top:4px">${c.descripcion ? esc(c.descripcion) + ' · ' : ''}${plural(alumnos.length, 'estudiante')}${pendientes ? ` · ${pendientes} sin primer ingreso` : ''}</p></div>
-      <div class="btn-row"><button class="btn primario" id="importar">Importar CSV</button><button class="btn" id="agregar">Agregar uno</button><button class="btn chico" id="editar-com">Editar</button></div></div>
+      <div class="btn-row"><a class="btn" href="#/comision/${c.id}">Conocé la comisión</a><button class="btn primario" id="importar">Importar CSV</button><button class="btn" id="agregar">Agregar uno</button><button class="btn chico" id="editar-com">Editar</button></div></div>
     ${alumnos.length ? `<div class="btn-row" style="margin-top:14px"><input class="input" id="buscar" placeholder="Buscar por nombre o legajo" style="margin:0;max-width:320px"></div>
     <div class="tabla-scroll" style="margin-top:10px"><table class="tabla"><thead><tr><th>Estudiante</th><th>Estado</th><th class="num">Puntos</th><th>Ánimo</th><th class="num">Clases</th><th class="num">Juegos del mes</th><th></th></tr></thead>
     <tbody>${alumnos.map(a => `<tr data-q="${esc((a.legajo + ' ' + a.nombre + ' ' + (a.alias || '')).toLowerCase())}">
@@ -153,8 +156,10 @@ async function modalFichaAlumno(id) {
       <div><b>${d.juegos.n}</b><span class="small muted">preguntas (${d.juegos.n ? Math.round(d.juegos.ok / d.juegos.n * 100) : 0}% bien)</span></div><div><b>${d.retros}</b><span class="small muted">retros</span></div></div>
     <h3>Ánimo de las últimas 6 semanas</h3>${trackerHTML(d.animo, 42)}
     <h3>Insignias</h3>${d.insignias.length ? `<div class="insignias-fila">${d.insignias.map(i => `<span title="${esc(i.nombre)}: ${esc(i.desc)}">${icono(i.icono, 34)}</span>`).join('')}</div>` : '<p class="muted">Todavía ninguna.</p>'}
+    <h3>Su perfil</h3><div id="ficha-perfil"><p class="muted small">Cargando…</p></div>
     <h3>Historial de puntos</h3>${d.historial.length ? `<div class="tabla-scroll" style="max-height:260px"><table class="tabla"><tbody>${d.historial.map(h => `<tr><td class="small">${fmtFecha(h.created_at)}</td><td class="small">${esc(d.categorias[h.category] || h.category)}</td><td class="small">${esc(h.reason)}${h.docente ? `<br><span class="muted">por ${esc(h.docente)}</span>` : ''}</td><td class="num"><span class="monto ${h.amount >= 0 ? 'pos' : 'neg'}">${signo(h.amount)}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Sin movimientos.</p>'}
     <div class="btn-row"><button class="btn primario" onclick="cerrarModal()">Cerrar</button></div>`);
+  perfilEnFicha(id).then(h => { const b = $('#ficha-perfil'); if (b) b.innerHTML = h; }).catch(() => {});
 }
 function modalAgregarAlumno(c) {
   abrirModal(`<h2>Agregar estudiante a ${esc(c.nombre)}</h2>
@@ -540,6 +545,8 @@ async function vistaAjustes() {
           <label class="campo">Tope diario de juegos<span class="ayuda">Máximo por día entre todos los juegos.</span><input class="input" type="number" min="0" name="tope_diario_juegos" value="${esc(ajustes.tope_diario_juegos)}"></label>
           <label class="campo">Por participar en una retro<input class="input" type="number" min="0" name="puntos_retro" value="${esc(ajustes.puntos_retro)}"></label>
           <label class="campo">Meta mensual de juegos<span class="ayuda">Puntos de juegos para la insignia del mes.</span><input class="input" type="number" min="0" name="meta_mensual_juegos" value="${esc(ajustes.meta_mensual_juegos)}"></label>
+          <label class="campo">Tope por reclamo<span class="ayuda">Máximo de puntos que un estudiante puede pedir por aporte. 0 desactiva los reclamos.</span><input class="input" type="number" min="0" name="tope_reclamo" value="${esc(ajustes.tope_reclamo)}"></label>
+          <label class="campo">Reclamos pendientes por estudiante<span class="ayuda">Cuántos puede tener esperando a la vez.</span><input class="input" type="number" min="1" name="reclamos_pendientes_max" value="${esc(ajustes.reclamos_pendientes_max)}"></label>
           <div class="full"><button class="btn primario">Guardar valores</button></div>
         </form></section>
       <section class="panel"><h2>Docentes</h2>
@@ -551,7 +558,7 @@ async function vistaAjustes() {
   $('#f-clave-ini').onsubmit = async e => { e.preventDefault(); try { await PUT('/api/docente/ajustes', { clave_inicial: e.target.clave_inicial.value }); toast('Contraseña inicial guardada.'); } catch (ex) { errorToast(ex); } };
   $('#f-aj').onsubmit = async e => {
     e.preventDefault(); const f = e.target;
-    try { await PUT('/api/docente/ajustes', Object.fromEntries(['puntos_por_acierto', 'tope_diario_juegos', 'puntos_retro', 'meta_mensual_juegos'].map(k => [k, f[k].value]))); toast('Valores guardados.'); } catch (ex) { errorToast(ex); }
+    try { await PUT('/api/docente/ajustes', Object.fromEntries(['puntos_por_acierto', 'tope_diario_juegos', 'puntos_retro', 'meta_mensual_juegos', 'tope_reclamo', 'reclamos_pendientes_max'].map(k => [k, f[k].value]))); toast('Valores guardados.'); } catch (ex) { errorToast(ex); }
   };
   $$('[data-blanq]').forEach(b => b.onclick = async () => {
     if (!confirm(`¿Blanquear la contraseña de ${b.dataset.n}? Va a entrar con la contraseña inicial común y tendrá que cambiarla.`)) return;
