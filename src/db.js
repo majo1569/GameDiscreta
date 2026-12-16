@@ -193,6 +193,7 @@ const columnas = tabla => db.prepare(`PRAGMA table_info(${tabla})`).all().map(c 
 if (!columnas('users').includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
 if (!columnas('users').includes('accesorio')) db.exec('ALTER TABLE users ADD COLUMN accesorio TEXT');
 if (!columnas('game_rounds').includes('datos')) db.exec('ALTER TABLE game_rounds ADD COLUMN datos TEXT');
+if (!columnas('perfiles').includes('visibles')) db.exec("ALTER TABLE perfiles ADD COLUMN visibles TEXT NOT NULL DEFAULT '[]'");
 if (!columnas('retro_items').includes('accionable')) db.exec('ALTER TABLE retro_items ADD COLUMN accionable INTEGER NOT NULL DEFAULT 0');
 
 // Unidades del Programa Analítico 2027.

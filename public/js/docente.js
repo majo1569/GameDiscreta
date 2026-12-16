@@ -156,8 +156,10 @@ async function modalFichaAlumno(id) {
       <div><b>${d.juegos.n}</b><span class="small muted">preguntas (${d.juegos.n ? Math.round(d.juegos.ok / d.juegos.n * 100) : 0}% bien)</span></div><div><b>${d.retros}</b><span class="small muted">retros</span></div></div>
     <h3>Ánimo de las últimas 6 semanas</h3>${trackerHTML(d.animo, 42)}
     <h3>Insignias</h3>${d.insignias.length ? `<div class="insignias-fila">${d.insignias.map(i => `<span title="${esc(i.nombre)}: ${esc(i.desc)}">${icono(i.icono, 34)}</span>`).join('')}</div>` : '<p class="muted">Todavía ninguna.</p>'}
+    <h3>Su perfil</h3><div id="ficha-perfil"><p class="muted small">Cargando…</p></div>
     <h3>Historial de puntos</h3>${d.historial.length ? `<div class="tabla-scroll" style="max-height:260px"><table class="tabla"><tbody>${d.historial.map(h => `<tr><td class="small">${fmtFecha(h.created_at)}</td><td class="small">${esc(d.categorias[h.category] || h.category)}</td><td class="small">${esc(h.reason)}${h.docente ? `<br><span class="muted">por ${esc(h.docente)}</span>` : ''}</td><td class="num"><span class="monto ${h.amount >= 0 ? 'pos' : 'neg'}">${signo(h.amount)}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Sin movimientos.</p>'}
     <div class="btn-row"><button class="btn primario" onclick="cerrarModal()">Cerrar</button></div>`);
+  perfilEnFicha(id).then(h => { const b = $('#ficha-perfil'); if (b) b.innerHTML = h; }).catch(() => {});
 }
 function modalAgregarAlumno(c) {
   abrirModal(`<h2>Agregar estudiante a ${esc(c.nombre)}</h2>

@@ -52,12 +52,15 @@ async function seccionPerfilComision(box, bienvenida) {
   const p = await GET('/api/me/perfil');
   const d = p.datos;
   const grupos = [...new Set(p.preguntas.map(q => q.grupo))];
-  const campo = q => {
+  const vis = new Set(p.visibles || []);
+  const ojo = q => `<label class="vis-toggle" title="Si lo marcás, tus compañeros ven esta respuesta en tu perfil"><input type="checkbox" data-vis="${q.id}" ${vis.has(q.id) ? 'checked' : ''}><span>Visible en mi perfil</span></label>`;
+  const campo = q => `<div class="pf-item ${q.tipo === 'largo' || q.tipo === 'multi' ? 'full' : ''}">${campoBase(q)}${ojo(q)}</div>`;
+  const campoBase = q => {
     const v = d[q.id];
     const id = 'pf-' + q.id;
     if (q.tipo === 'opcion') return `<fieldset class="pf-campo"><legend>${esc(q.label)}</legend><div class="chips-op">${q.opciones.map(o => `<label class="chip-op"><input type="radio" name="${q.id}" value="${esc(o)}" ${v === o ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
-    if (q.tipo === 'multi') return `<fieldset class="pf-campo full"><legend>${esc(q.label)} <span class="ayuda">Hasta ${q.maxSel}</span></legend><div class="chips-op">${q.opciones.map(o => `<label class="chip-op"><input type="checkbox" name="${q.id}" value="${esc(o)}" ${(v || []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
-    if (q.tipo === 'largo') return `<label class="campo full" for="${id}">${esc(q.label)}<textarea class="input" id="${id}" name="${q.id}" maxlength="${q.max}" rows="2">${esc(v || '')}</textarea></label>`;
+    if (q.tipo === 'multi') return `<fieldset class="pf-campo"><legend>${esc(q.label)} <span class="ayuda">Hasta ${q.maxSel}</span></legend><div class="chips-op">${q.opciones.map(o => `<label class="chip-op"><input type="checkbox" name="${q.id}" value="${esc(o)}" ${(v || []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
+    if (q.tipo === 'largo') return `<label class="campo" for="${id}">${esc(q.label)}<textarea class="input" id="${id}" name="${q.id}" maxlength="${q.max}" rows="2">${esc(v || '')}</textarea></label>`;
     if (q.tipo === 'numero') return `<label class="campo" for="${id}">${esc(q.label)}<input class="input" type="number" id="${id}" name="${q.id}" min="${q.min}" max="${q.max}" value="${esc(v ?? '')}" style="max-width:140px"></label>`;
     return `<label class="campo" for="${id}">${esc(q.label)}<input class="input" id="${id}" name="${q.id}" maxlength="${q.max}" value="${esc(v || '')}" ${q.sugerencias ? `list="dl-${q.id}"` : ''} autocomplete="off">
       ${q.sugerencias ? `<datalist id="dl-${q.id}">${q.sugerencias.map(s => `<option value="${esc(s)}">`).join('')}</datalist>` : ''}</label>`;
@@ -67,7 +70,8 @@ async function seccionPerfilComision(box, bienvenida) {
     ${bienvenida ? '<div class="bienvenida"><b>¡Bienvenida, bienvenido!</b> Armá tu avatar arriba y contanos un poco de vos acá abajo. Todo es opcional.</div>' : ''}
     <div class="mapa-head"><div><h2>Completá tu perfil</h2><p class="small muted" style="margin-top:4px">Con tus respuestas armamos <a href="#/comision">Conocé la comisión</a>. Todas las preguntas son opcionales.</p></div>
       <div class="pf-progreso"><b id="pf-n">${resp()}</b><span class="small muted">de ${p.preguntas.length} · con ${p.meta} ganás la insignia <i>Perfil completo</i></span><div class="mini-barra"><i id="pf-barra" style="width:${Math.min(100, resp() / p.meta * 100)}%"></i></div></div></div>
-    <div class="aviso-privado small"><b>Nadie ve tus respuestas una por una.</b> Ni tus compañeros ni la cátedra: el sitio solo muestra un resumen de toda la comisión, sin nombres. Edad, ciudad, con quién vivís, si trabajás y si recursás aparecen recién cuando respondieron al menos ${p.minGrupo}.</div>
+    <div class="aviso-privado small"><b>Vos elegís qué se ve.</b> Tu comisión ve en tu perfil tu avatar, tu rango, tus insignias y <b>solo las respuestas que marques como visibles</b>. Los gráficos de "Conocé la comisión" son anónimos: suman las respuestas de todos, sin nombres, y los datos personales aparecen recién con ${p.minGrupo} respuestas. La cátedra ve tu perfil completo.</div>
+    <div class="btn-row" style="margin-top:10px"><button type="button" class="btn chico" id="vis-todas">Hacer visibles todas</button><button type="button" class="btn chico" id="vis-ninguna">Ocultar todas</button><button type="button" class="btn chico" id="ver-como">Ver cómo me ven</button></div>
     <form id="f-perfil">
       ${grupos.map(g => `<fieldset class="pf-grupo"><legend>${esc(g)}</legend><div class="form-grid">${p.preguntas.filter(q => q.grupo === g).map(campo).join('')}</div></fieldset>`).join('')}
       <div class="btn-row"><button class="btn primario">Guardar mi perfil</button>${p.updated_at ? `<span class="small muted">Guardado el ${fmtFecha(p.updated_at)}</span>` : ''}</div>
@@ -88,11 +92,14 @@ async function seccionPerfilComision(box, bienvenida) {
     const marcadas = $$('input[name="generos"]:checked', f);
     if (marcadas.length > 5) { i.checked = false; toast('Elegí hasta 5 géneros.'); }
   });
+  $('#vis-todas', box).onclick = () => $$('[data-vis]', box).forEach(i => { i.checked = true; });
+  $('#vis-ninguna', box).onclick = () => $$('[data-vis]', box).forEach(i => { i.checked = false; });
+  $('#ver-como', box).onclick = () => modalCompa(USER.id).catch(errorToast);
   f.onsubmit = async e => {
     e.preventDefault();
     try {
       const datos = leer();
-      const r = await PUT('/api/me/perfil', { datos });
+      const r = await PUT('/api/me/perfil', { datos, visibles: $$('[data-vis]:checked', box).map(i => i.dataset.vis) });
       Object.keys(d).forEach(k => delete d[k]); Object.assign(d, Object.fromEntries(Object.entries(datos).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))));
       $('#pf-n', box).textContent = r.respondidas; $('#pf-barra', box).style.width = Math.min(100, r.respondidas / r.meta * 100) + '%';
       toast(r.respondidas >= r.meta ? '¡Perfil completo! Ya tenés la insignia.' : 'Perfil guardado.');
@@ -158,7 +165,8 @@ async function vistaConoce(selId) {
   main.innerHTML = `
     <div class="page-head"><div><h1>Conocé la ${esc(nom)}</h1><p>${r.respondieron ? `${plural(r.respondieron, 'persona completó', 'personas completaron')} su perfil, de ${r.total}.` : 'Todavía nadie completó su perfil.'}</p></div>
       <div class="btn-row">${esDoc ? `<select class="input" id="cn-sel" style="margin:0;width:auto" aria-label="Comisión">${comisiones.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>` : `<a class="btn ${r.miPerfil ? '' : 'primario'}" href="#/perfil">${r.miPerfil ? 'Editar mi perfil' : 'Completar mi perfil'}</a>`}</div></div>
-    ${r.caras.length ? `<section class="panel mosaico-caras" aria-label="Quienes completaron su perfil">${r.caras.map(p => `<span title="${esc(p.nombre)}">${avatarHTML(p.avatar, 46, 'estudiante', p.accesorio)}</span>`).join('')}</section>` : ''}
+    ${r.compas.length ? `<section class="panel"><div class="mapa-head"><h2>${esDoc ? 'Estudiantes' : 'Compañeros'} de la ${esc(nom)}</h2><span class="small muted">Tocá a alguien para ver su perfil</span></div>
+      <div class="compas">${r.compas.map(p => `<button class="compa${p.yo ? ' yo' : ''}" data-compa="${p.id}">${avatarHTML(p.avatar, 52, 'estudiante', p.accesorio)}<span>${esc(p.yo ? 'Vos' : p.nombre)}</span></button>`).join('')}</div></section>` : ''}
     ${r.bloqueado ? `<section class="panel vacio-estado"><h3>El tablero se abre con ${r.minGrupo} perfiles completos</h3><p>${r.respondieron ? `Van ${r.respondieron} de ${r.minGrupo}. ` : ''}Hasta entonces no mostramos nada, para que nadie pueda adivinar qué contestó cada persona.</p><p>${esDoc ? 'Pediles a los estudiantes que completen su perfil desde la sección Perfil: tarda dos minutos.' : 'Completá tu perfil e invitá a tus compañeros.'}</p></section>` : `
     <h2 class="seccion-conoce">Quiénes somos</h2>
     <div class="conoce-grid">
@@ -191,6 +199,7 @@ async function vistaConoce(selId) {
       <section class="panel"><h3>Recomendaciones de la comisión</h3>${cartas(r.recomienda, 'Todavía no hay recomendaciones.')}</section>
     </div>`}`;
   const s = $('#cn-sel'); if (s) s.onchange = () => { location.hash = '#/comision/' + s.value; };
+  $$('[data-compa]').forEach(b => b.onclick = () => (esDoc ? modalFichaAlumno(+b.dataset.compa) : modalCompa(+b.dataset.compa)).catch(errorToast));
 }
 
 /* ================= Reclamos (docentes) ================= */
@@ -263,4 +272,24 @@ async function vistaReclamos() {
   filas().forEach(tr => { $('[data-ok]', tr).onclick = () => resolver([tr], 'aprobar'); $('[data-no]', tr).onclick = () => rechazar([tr]); });
   $('#lote-ok').onclick = () => resolver(marcados(), 'aprobar');
   $('#lote-no').onclick = () => rechazar(marcados());
+}
+
+/* Perfil de un compañero (lo que eligió mostrar). */
+async function modalCompa(id) {
+  const p = await GET('/api/compas/' + id);
+  const grupos = [...new Set(p.respuestas.map(r => r.grupo))];
+  abrirModal(`<div class="ficha-head">${avatarHTML(p.avatar, 96, 'estudiante', p.accesorio)}<div><h2>${esc(p.yo ? 'Tu perfil' : p.nombre)}</h2>
+      <p class="rango-linea">${icono(p.rango.icono, 26)}<span><b>${esc(p.rango.nombre)}</b> · rango ${p.rango.nivel}</span></p></div></div>
+    ${p.yo ? '<p class="small muted">Así te ve tu comisión. Elegís qué respuestas mostrar desde tu perfil.</p>' : ''}
+    <h3>Insignias</h3>${p.insignias.length ? `<div class="insignias-fila">${p.insignias.map(i => `<span class="ins-mini" title="${esc(i.nombre)}: ${esc(i.desc)}">${icono(i.icono, 38)}<small>${esc(i.nombre)}</small></span>`).join('')}</div>` : '<p class="muted">Todavía ninguna.</p>'}
+    ${p.respuestas.length ? grupos.map(g => `<h3>${esc(g)}</h3><dl class="perfil-resp">${p.respuestas.filter(r => r.grupo === g).map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.valor)}</dd>`).join('')}</dl>`).join('')
+      : `<p class="muted" style="margin-top:14px">${p.yo ? 'Todavía no marcaste ninguna respuesta como visible.' : 'No eligió mostrar respuestas de su perfil.'}</p>`}
+    <div class="btn-row">${p.yo ? '<a class="btn" href="#/perfil" onclick="cerrarModal()">Editar mi perfil</a>' : ''}<button class="btn primario" onclick="cerrarModal()">Cerrar</button></div>`);
+}
+
+/* Respuestas del perfil en la ficha docente: todas, con cuáles son visibles para la comisión. */
+async function perfilEnFicha(id) {
+  const { respuestas } = await GET(`/api/docente/alumnos/${id}/perfil`);
+  if (!respuestas.length) return '<p class="muted">Todavía no completó su perfil.</p>';
+  return `<dl class="perfil-resp">${respuestas.map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.valor)}${r.visible ? ' <span class="etiqueta proxima">visible</span>' : ''}</dd>`).join('')}</dl>`;
 }

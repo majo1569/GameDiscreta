@@ -400,15 +400,30 @@ app.delete('/api/reclamos/:id', auth('alumno'), wrap((req, res) => {
 const personaPublica = r => ({ nombre: nombrePublico(r), avatar: avatarDe({ ...r, role: 'alumno' }), accesorio: r.accesorio || null });
 app.get('/api/me/perfil', auth('alumno'), wrap((req, res) => {
   const p = Perfil.leerPerfil(req.user.id);
-  res.json({ datos: p.datos, updated_at: p.updated_at, preguntas: Perfil.PREGUNTAS, meta: Perfil.PARA_INSIGNIA, minGrupo: Perfil.MIN_GRUPO });
+  res.json({ datos: p.datos, visibles: p.visibles, updated_at: p.updated_at, preguntas: Perfil.PREGUNTAS, meta: Perfil.PARA_INSIGNIA, minGrupo: Perfil.MIN_GRUPO });
 }));
 app.put('/api/me/perfil', auth('alumno'), wrap((req, res) => {
   let datos;
   try { datos = Perfil.validarPerfil(req.body.datos || {}); } catch (e) { fail(400, e.message); }
-  db.prepare(`INSERT INTO perfiles (user_id, datos, updated_at) VALUES (?,?,?)
-              ON CONFLICT(user_id) DO UPDATE SET datos = excluded.datos, updated_at = excluded.updated_at`)
-    .run(req.user.id, JSON.stringify(datos), now());
+  const visibles = Perfil.limpiarVisibles(req.body.visibles);
+  db.prepare(`INSERT INTO perfiles (user_id, datos, visibles, updated_at) VALUES (?,?,?,?)
+              ON CONFLICT(user_id) DO UPDATE SET datos = excluded.datos, visibles = excluded.visibles, updated_at = excluded.updated_at`)
+    .run(req.user.id, JSON.stringify(datos), JSON.stringify(visibles), now());
   res.json({ respondidas: Perfil.respondidas(datos), meta: Perfil.PARA_INSIGNIA });
+}));
+// Perfil de un compañero: avatar, rango, insignias y solo las respuestas que eligió mostrar.
+app.get('/api/compas/:id', auth(), wrap((req, res) => {
+  const u = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'alumno' AND activo = 1").get(req.params.id);
+  const esDoc = req.user.role === 'docente';
+  if (!u || (!esDoc && (!u.comision_id || u.comision_id !== req.user.comision_id))) fail(404, 'Solo podés ver perfiles de tu comisión.');
+  const pts = G.totalDe(u.id);
+  const p = Perfil.leerPerfil(u.id);
+  res.json({
+    id: u.id, nombre: esDoc ? u.nombre : nombrePublico(u), alias: esDoc ? u.alias : null, avatar: avatarDe(u), accesorio: accesorioDe(u, pts),
+    rango: G.rangoPara(pts), yo: u.id === req.user.id,
+    insignias: G.insigniasDe(u, JUEGOS.length).filter(i => i.ganada).map(i => ({ nombre: i.nombre, desc: i.desc, icono: i.icono, grupo: i.grupo })),
+    respuestas: Perfil.respuestasDe(p, esDoc),
+  });
 }));
 app.get('/api/conoce', auth(), wrap((req, res) => {
   const esDoc = req.user.role === 'docente';
@@ -418,7 +433,9 @@ app.get('/api/conoce', auth(), wrap((req, res) => {
   if (!c) fail(404, 'No encontramos esa comisión.');
   // Para el resto de la comisión, accesorio solo si está desbloqueado.
   const persona = r => ({ ...personaPublica(r), accesorio: accesorioDe({ ...r, role: 'alumno' }) });
-  res.json({ comision: c, ...Perfil.conoceComision(comisionId, persona, hoyLocal()), miPerfil: esDoc ? null : Perfil.respondidas(Perfil.leerPerfil(req.user.id).datos) });
+  const compas = db.prepare("SELECT id, nombre, alias, avatar, accesorio FROM users WHERE comision_id = ? AND role = 'alumno' AND activo = 1 ORDER BY COALESCE(alias, nombre) COLLATE NOCASE").all(comisionId)
+    .map(u => ({ id: u.id, ...persona(u), yo: u.id === req.user.id }));
+  res.json({ comision: c, compas, ...Perfil.conoceComision(comisionId, persona, hoyLocal()), miPerfil: esDoc ? null : Perfil.respondidas(Perfil.leerPerfil(req.user.id).datos) });
 }));
 
 const D = express.Router();
@@ -856,6 +873,12 @@ D.post('/reclamos/resolver', wrap((req, res) => {
   })();
   coms.forEach(c => G.ranking(c));
   res.json({ ok: true, cantidad: hechos, omitidos: items.length - hechos, pendientes: reclamosPendientes() });
+}));
+
+D.get('/alumnos/:id/perfil', wrap((req, res) => {
+  const u = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'alumno'").get(req.params.id);
+  if (!u) fail(404, 'No encontramos ese estudiante.');
+  res.json({ respuestas: Perfil.respuestasDe(Perfil.leerPerfil(u.id), true) });
 }));
 
 // Ajustes

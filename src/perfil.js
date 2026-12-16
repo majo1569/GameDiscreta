@@ -62,12 +62,16 @@ function validarPerfil(body) {
   return out;
 }
 
+// Qué respuestas eligió mostrar el estudiante en su perfil (por defecto, ninguna).
+const limpiarVisibles = v => [...new Set((Array.isArray(v) ? v : []).filter(id => PREG[id]))];
+
 function leerPerfil(userId) {
-  const r = db.prepare('SELECT datos, updated_at FROM perfiles WHERE user_id = ?').get(userId);
-  if (!r) return { datos: {}, updated_at: null };
-  let datos = {};
+  const r = db.prepare('SELECT datos, visibles, updated_at FROM perfiles WHERE user_id = ?').get(userId);
+  if (!r) return { datos: {}, visibles: [], updated_at: null };
+  let datos = {}, visibles = [];
   try { datos = JSON.parse(r.datos) || {}; } catch { datos = {}; }
-  return { datos, updated_at: r.updated_at };
+  try { visibles = limpiarVisibles(JSON.parse(r.visibles)); } catch { visibles = []; }
+  return { datos, visibles, updated_at: r.updated_at };
 }
 const respondidas = datos => PREGUNTAS.filter(p => datos[p.id] != null && datos[p.id] !== '' && !(Array.isArray(datos[p.id]) && !datos[p.id].length)).length;
 
@@ -145,6 +149,12 @@ function mezclar(arr, semilla) {
   return a;
 }
 
+// Respuestas que se muestran en el perfil de una persona: todas para la cátedra, solo las visibles para el resto.
+function respuestasDe(perfil, todas) {
+  return PREGUNTAS.filter(q => perfil.datos[q.id] != null && (todas || perfil.visibles.includes(q.id)))
+    .map(q => ({ id: q.id, grupo: q.grupo, label: q.label, valor: Array.isArray(perfil.datos[q.id]) ? perfil.datos[q.id].join(', ') : String(perfil.datos[q.id]), visible: perfil.visibles.includes(q.id) }));
+}
+
 // Resumen de una comisión: solo totales y frases sin nombre; nunca qué contestó cada persona.
 // personaDe(row) arma { nombre, avatar, accesorio } para el mosaico de quienes completaron su perfil.
 function conoceComision(comisionId, personaDe, hoy) {
@@ -192,4 +202,4 @@ function conoceComision(comisionId, personaDe, hoy) {
   };
 }
 
-module.exports = { PREGUNTAS, MIN_GRUPO, PARA_INSIGNIA, validarPerfil, leerPerfil, respondidas, conoceComision };
+module.exports = { PREGUNTAS, MIN_GRUPO, PARA_INSIGNIA, validarPerfil, leerPerfil, respondidas, conoceComision, limpiarVisibles, respuestasDe };
