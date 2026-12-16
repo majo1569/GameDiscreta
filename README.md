@@ -16,7 +16,7 @@ Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (
 | Sección | Qué hace |
 |---|---|
 | Panel | Por comisión: estudiantes que ya ingresaron, unidades terminadas, ánimo del día, preguntas de juegos del mes y podio. Retros abiertas, próximas actividades y acciones pendientes. |
-| Alumnos | Comisiones, importación de CSV, alta individual, ficha de cada estudiante (puntos, historial con motivo y docente, insignias, ánimo de 6 semanas, clases, juegos, retros), contraseña y edición. Gráfico de ánimo y asistencia de la comisión en las últimas 2 semanas. |
+| Alumnos | Comisiones, importación del listado (.xlsx del sistema o CSV) con vista previa, alta individual, ficha de cada estudiante (puntos, historial con motivo y docente, insignias, ánimo de 6 semanas, clases, juegos, retros), contraseña y edición. Gráfico de ánimo y asistencia de la comisión en las últimas 2 semanas. |
 | Puntos | Dar o descontar puntos a varios estudiantes a la vez. **El motivo es obligatorio** y lo ve el estudiante. Hay motivos rápidos y categorías (participación, desafío, trabajo de campo, bonus, ajuste). |
 | Reclamos | Los puntos de clase que piden los estudiantes. Se aprueban con un clic, de a uno o todos los seleccionados, y se puede cambiar la cantidad antes de aprobar. Se filtran por comisión o por "los que me nombran", y avisa si ese día ya tenía puntos cargados. El menú muestra cuántos esperan. |
 | Recorrido | Marcar cada unidad del programa como terminada (con fecha) por comisión. Los estudiantes ven un **grafo dirigido** U1 → U7 que avanza. Al completar las unidades de un nivel, toda la comisión gana la insignia del nivel. |
@@ -112,17 +112,23 @@ No están atadas a la nota: son un espacio de reflexión. Suman 1 punto por part
 - Los gráficos de "Conocé la comisión" son anónimos: suman las respuestas de todos, sin nombres. El tablero se abre con al menos 5 perfiles completos, y edad, ciudad, con quién viven, si trabajan y si recursan necesitan además 5 respuestas en esa pregunta; las ciudades con una sola persona se suman en "Otras ciudades".
 - Solo se pueden ver perfiles de la propia comisión.
 
-## CSV de inscriptos
+## Listado de inscriptos (.xlsx o CSV)
 
-Sirve una planilla de Excel o Google Sheets guardada como CSV, con coma o punto y coma, con o sin encabezado:
+Se puede subir **el listado tal como lo descarga el sistema de la facultad (.xlsx)**: el sitio busca el encabezado aunque haya títulos arriba ("Alumnos cursando…", "Comisión…"), toma solo las columnas **Legajo** y **Alumno** e ignora las notas. También sirve un CSV de Excel o Google Sheets, con coma o punto y coma:
 
 ```
 legajo;apellido;nombre
 27801;Gómez;Lucía
-27802;Fernández;Tomás
 ```
 
-También vale `legajo,nombre` o dos columnas sin encabezado. Si un legajo ya existe, se actualiza su nombre y su comisión sin tocar su contraseña ni sus puntos. Hay un ejemplo en `ejemplos/inscriptos-ejemplo.csv`.
+Encabezados que reconoce: legajo (o "N° Legajo"), alumno, nombre, "apellido y nombre", o apellido y nombre en columnas separadas. Sin encabezado, la primera columna es el legajo y la segunda el nombre.
+
+- Antes de importar muestra una **vista previa**: cuántos son nuevos, cuántos ya están y cuántos se mueven desde otra comisión, y qué filas tienen errores.
+- Los nombres escritos en mayúsculas se prolijan (`ACOSTA,  Sandra Liliana` → `Acosta, Sandra Liliana`).
+- Si un legajo ya existe, se actualiza su nombre y su comisión sin tocar su contraseña ni sus puntos.
+- Los archivos .xls viejos hay que guardarlos antes como .xlsx o .csv.
+
+Hay un ejemplo en `ejemplos/inscriptos-ejemplo.csv`.
 
 ## Ponerlo en marcha
 
@@ -172,7 +178,8 @@ src/games.js         Generadores y validación de los juegos
 src/retros.js        Formatos de retrospectiva (columnas, cómo y para qué)
 src/accesorios.js    Accesorios del avatar por rango
 src/perfil.js        Preguntas del perfil y resumen de "Conocé la comisión"
-src/csv.js           Lectura del CSV de inscriptos
+src/csv.js           Lectura de listados de inscriptos (CSV o filas de un .xlsx)
+src/xlsx.js          Lector mínimo de planillas .xlsx, sin dependencias
 public/              Sitio (HTML, CSS y JavaScript sin dependencias)
 public/js/           Vistas comunes, de estudiantes, de docentes y de comunidad (reclamos y perfil)
 public/visuales.js   Dibujos: insignias, accesorios, Venn, llaves, compuertas, grafos y árboles

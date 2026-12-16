@@ -173,27 +173,46 @@ function modalAgregarAlumno(c) {
     };
   });
 }
+const aBase64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const ESTADO_IMPORT = { nuevo: ['ok', 'Nuevo'], 'ya-esta': ['', 'Ya está'], otra: ['pend', 'Se mueve'], docente: ['no', 'Es docente'] };
 function modalImportar(c) {
   abrirModal(`<h2>Importar inscriptos a ${esc(c.nombre)}</h2>
-    <p class="muted">El archivo necesita el legajo y el nombre de cada estudiante. Puede tener encabezado (<code>legajo;nombre</code>, o columnas separadas de apellido y nombre) o no tenerlo: en ese caso la primera columna es el legajo y la segunda el nombre. Acepta coma o punto y coma.</p>
-    <label class="campo">Archivo CSV<input class="input" type="file" accept=".csv,.txt,text/csv" id="csv-file"></label>
+    <p class="muted">Subí el listado tal como lo descargás del sistema (<b>.xlsx</b>) o un <b>.csv</b>. Se toman solo las columnas de legajo y alumno; los títulos de arriba y las notas se ignoran.</p>
+    <label class="campo">Archivo<input class="input" type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" id="csv-file"></label>
     <div id="csv-preview"></div>
     <p class="small muted">Todos entran con su legajo y la contraseña inicial común (se cambia en Ajustes) y deben cambiarla la primera vez. Si un legajo ya existe, se actualiza su nombre y su comisión, sin tocar su contraseña ni sus puntos.</p>
     <div class="btn-row"><button class="btn primario" id="csv-go" disabled>Importar</button><button class="btn" onclick="cerrarModal()">Cancelar</button></div>`, b => {
-    let texto = '';
+    let cuerpo = null;
+    const prev = $('#csv-preview', b), go = $('#csv-go', b);
     $('#csv-file', b).onchange = async e => {
-      const file = e.target.files[0]; if (!file) return;
-      const buf = await file.arrayBuffer();
-      texto = new TextDecoder('utf-8').decode(buf);
-      if (texto.includes('�')) texto = new TextDecoder('windows-1252').decode(buf); // CSV guardado desde Excel
-      const lineas = texto.split(/\r?\n/).filter(l => l.trim());
-      $('#csv-preview', b).innerHTML = `<p class="small"><b>${plural(lineas.length, 'línea')}</b>. Primeras filas:</p><pre class="credenciales" style="background:var(--papel);padding:10px;border-radius:6px;overflow:auto;max-height:140px">${esc(lineas.slice(0, 6).join('\n'))}</pre>`;
-      $('#csv-go', b).disabled = false;
-    };
-    $('#csv-go', b).onclick = async () => {
-      const btn = $('#csv-go', b); btn.disabled = true; btn.textContent = 'Importando…';
+      const file = e.target.files[0]; cuerpo = null; go.disabled = true;
+      if (!file) { prev.innerHTML = ''; return; }
+      prev.innerHTML = '<p class="small muted">Leyendo el archivo…</p>';
       try {
-        const r = await POST(`/api/docente/comisiones/${c.id}/importar`, { csv: texto });
+        const buf = await file.arrayBuffer();
+        const nombre = file.name.toLowerCase();
+        if (nombre.endsWith('.xls')) throw new Error('Es un archivo .xls viejo: abrilo en Excel y guardalo como .xlsx o .csv.');
+        if (nombre.endsWith('.xlsx') || new Uint8Array(buf.slice(0, 2)).join() === '80,75') cuerpo = { xlsx: aBase64(buf) };
+        else {
+          let texto = new TextDecoder('utf-8').decode(buf);
+          if (texto.includes('�')) texto = new TextDecoder('windows-1252').decode(buf); // CSV guardado desde Excel
+          cuerpo = { csv: texto };
+        }
+        const r = await POST(`/api/docente/comisiones/${c.id}/importar/vista-previa`, cuerpo);
+        const extra = [r.info.materia ? `Materia: <b>${esc(r.info.materia)}</b>` : '', r.info.comision ? `Comisión en el archivo: <b>${esc(r.info.comision)}</b>` : ''].filter(Boolean).join(' · ');
+        prev.innerHTML = `${extra ? `<p class="small" style="margin-top:6px">${extra}</p>` : ''}
+          <p style="margin:10px 0 6px"><b>${plural(r.total, 'estudiante encontrado', 'estudiantes encontrados')}</b>: ${plural(r.nuevos, 'nuevo', 'nuevos')}${r.yaEstan ? ` · ${r.yaEstan} ya en ${esc(c.nombre)}` : ''}${r.deOtra ? ` · <b>${r.deOtra} se mueven desde otra comisión</b>` : ''}</p>
+          ${r.total ? `<div class="tabla-scroll" style="max-height:230px"><table class="tabla"><thead><tr><th>Fila</th><th>Legajo</th><th>Nombre</th><th></th></tr></thead><tbody>${r.filas.map(f => { const [cl, t] = ESTADO_IMPORT[f.estado]; return `<tr><td class="small muted">${f.linea}</td><td>${esc(f.legajo)}</td><td>${esc(f.nombre)}</td><td><span class="etiqueta ${cl}">${t}${f.otra ? ' desde ' + esc(f.otra) : ''}</span></td></tr>`; }).join('')}</tbody></table></div>` : ''}
+          ${r.errores.length ? `<details ${r.total ? '' : 'open'} style="margin-top:8px"><summary class="small"><b style="color:var(--falso)">${plural(r.errores.length, 'fila no se va a importar', 'filas no se van a importar')}</b></summary><ul class="small">${r.errores.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}`;
+        go.disabled = !r.total;
+        go.textContent = r.total ? `Importar ${plural(r.total, 'estudiante', 'estudiantes')}` : 'Importar';
+      } catch (ex) { prev.innerHTML = `<p class="error-msg">${esc(ex.message)}</p>`; }
+    };
+    go.onclick = async () => {
+      if (!cuerpo) return;
+      go.disabled = true; go.textContent = 'Importando…';
+      try {
+        const r = await POST(`/api/docente/comisiones/${c.id}/importar`, cuerpo);
         abrirModal(`<h2>Importación terminada</h2>
           <p>${plural(r.creados.length, 'usuario nuevo', 'usuarios nuevos')} · ${plural(r.actualizados.length, 'actualizado', 'actualizados')}${r.errores.length ? ` · <b style="color:var(--falso)">${plural(r.errores.length, 'fila con error', 'filas con error')}</b>` : ''}</p>
           ${r.errores.length ? `<details open><summary><b>Filas que no se importaron</b></summary><ul class="small">${r.errores.map(e => `<li>${esc(e)}</li>`).join('')}</ul></details>` : ''}
@@ -203,7 +222,7 @@ function modalImportar(c) {
           if (x) x.onclick = () => descargar(`usuarios-${c.nombre.replace(/[^\w-]+/g, '_')}.csv`, ['usuario;nombre;contrasena_inicial;sitio'].concat(r.creados.map(u => [u.legajo, u.nombre, r.clave, location.origin].map(csvCelda).join(';'))).join('\r\n'));
         });
         router(null, true);
-      } catch (ex) { errorToast(ex); btn.disabled = false; btn.textContent = 'Importar'; }
+      } catch (ex) { errorToast(ex); go.disabled = false; go.textContent = 'Importar'; }
     };
   });
 }

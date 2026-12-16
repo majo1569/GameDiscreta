@@ -8,7 +8,8 @@ const bcrypt = require('bcryptjs');
 const { db, getSettings, getSetting, getSettingInt, setSetting, AJUSTES_NUMERICOS } = require('./db');
 const G = require('./gamification');
 const { JUEGOS, normalizar, validar, INTERACTIVOS } = require('./games');
-const { inscriptosDesdeCSV } = require('./csv');
+const { inscriptosDesdeCSV, inscriptosDesdeFilas } = require('./csv');
+const { filasXLSX } = require('./xlsx');
 const { FORMATOS } = require('./retros');
 const { ACCESORIOS, accesorioValido } = require('./accesorios');
 const Perfil = require('./perfil');
@@ -54,7 +55,7 @@ const DOCENTES = [['yanina', 'Yanina'], ['ana', 'Ana'], ['carolina', 'Carolina']
 /* ---------- App ---------- */
 const app = express();
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(cookieSession({ name: 'gd_sesion', keys: [SECRET], httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === '1', maxAge: 14 * 24 * 3600 * 1000 }));
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -506,23 +507,52 @@ D.get('/comisiones/:id/alumnos', wrap((req, res) => {
 }));
 D.get('/comisiones/:id/animo', wrap((req, res) => res.json({ dias: animoComision(parseInt(req.params.id, 10), 14), hoy: hoyLocal() })));
 
+// Listado de inscriptos: CSV (texto) o .xlsx (en base64), como lo descarga el sistema de la facultad.
+function leerListado(body) {
+  if (body.xlsx) {
+    const buf = Buffer.from(String(body.xlsx), 'base64');
+    if (buf.length > 5 * 1024 * 1024) fail(413, 'El archivo es demasiado grande (máximo 5 MB).');
+    try { return inscriptosDesdeFilas(filasXLSX(buf)); } catch (e) { fail(400, e.message || 'No se pudo leer la planilla.'); }
+  }
+  return inscriptosDesdeCSV(body.csv);
+}
+function marcarRepetidos(filas, errores) {
+  const vistos = new Set();
+  return filas.filter(f => {
+    const k = f.legajo.toLowerCase();
+    if (vistos.has(k)) { errores.push(`Fila ${f.linea}: el legajo ${f.legajo} está repetido en el archivo.`); return false; }
+    vistos.add(k); return true;
+  });
+}
+D.post('/comisiones/:id/importar/vista-previa', wrap((req, res) => {
+  const com = db.prepare('SELECT * FROM comisiones WHERE id = ?').get(req.params.id);
+  if (!com) fail(404, 'No encontramos esa comisión.');
+  const { filas: todas, errores, info } = leerListado(req.body);
+  const filas = marcarRepetidos(todas, errores);
+  const existe = db.prepare('SELECT u.role, u.comision_id, c.nombre comision FROM users u LEFT JOIN comisiones c ON c.id = u.comision_id WHERE u.legajo = ? COLLATE NOCASE');
+  let nuevos = 0, yaEstan = 0, deOtra = 0;
+  const muestra = filas.map(f => {
+    const ex = existe.get(f.legajo);
+    if (!ex) nuevos++; else if (ex.comision_id === com.id) yaEstan++; else deOtra++;
+    return { ...f, estado: !ex ? 'nuevo' : ex.role === 'docente' ? 'docente' : ex.comision_id === com.id ? 'ya-esta' : 'otra', otra: ex && ex.comision_id !== com.id ? ex.comision : null };
+  });
+  res.json({ total: filas.length, nuevos, yaEstan, deOtra, filas: muestra, errores, info });
+}));
 D.post('/comisiones/:id/importar', wrap((req, res) => {
   const com = db.prepare('SELECT * FROM comisiones WHERE id = ?').get(req.params.id);
   if (!com) fail(404, 'No encontramos esa comisión.');
   const clave = getSetting('clave_inicial');
   const hash = hashClave(clave);
-  const { filas, errores } = inscriptosDesdeCSV(req.body.csv);
+  const { filas: todas, errores } = leerListado(req.body);
+  const filas = marcarRepetidos(todas, errores);
   const creados = [], actualizados = [];
   const insert = db.prepare("INSERT INTO users (legajo, nombre, role, password_hash, must_change, comision_id) VALUES (?,?,'alumno',?,1,?)");
   const upd = db.prepare('UPDATE users SET nombre = ?, comision_id = ?, activo = 1 WHERE id = ?');
-  const vistos = new Set();
   db.transaction(() => {
     for (const f of filas) {
-      if (vistos.has(f.legajo.toLowerCase())) { errores.push(`Línea ${f.linea}: el legajo ${f.legajo} está repetido en el archivo.`); continue; }
-      vistos.add(f.legajo.toLowerCase());
       const ex = db.prepare('SELECT * FROM users WHERE legajo = ? COLLATE NOCASE').get(f.legajo);
       if (ex) {
-        if (ex.role === 'docente') { errores.push(`Línea ${f.linea}: ${f.legajo} es un usuario docente; no se modificó.`); continue; }
+        if (ex.role === 'docente') { errores.push(`Fila ${f.linea}: ${f.legajo} es un usuario docente; no se modificó.`); continue; }
         upd.run(f.nombre, com.id, ex.id);
         actualizados.push({ legajo: f.legajo, nombre: f.nombre });
       } else {
