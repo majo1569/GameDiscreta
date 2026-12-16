@@ -1,0 +1,4 @@
+Tipografías incluidas (todas bajo SIL Open Font License 1.1):
+- Bricolage Grotesque, © The Bricolage Grotesque Project Authors. Ver LICENSE-bricolage-grotesque.txt
+- Atkinson Hyperlegible, © Braille Institute of America. Ver LICENSE-atkinson-hyperlegible.txt
+- JetBrains Mono, © The JetBrains Mono Project Authors. https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt

@@ -1,0 +1,166 @@
+# Game Discreta
+
+Sitio de gamificación para la cátedra de **Lógica y Estructuras Discretas** (UTN FRRe, Ingeniería en Sistemas de Información). Los docentes cargan puntos con motivo, siguen a sus alumnos, marcan el avance de cada comisión por las unidades y abren retrospectivas. Los estudiantes ven sus puntos, su lugar en el podio, el recorrido de su comisión, sus insignias, su avatar, juegan y registran cómo se sienten.
+
+## Usuarios y contraseñas
+
+- **Docentes:** al arrancar por primera vez se crean `yanina`, `ana`, `carolina`, `placido`, `mirtha` y `majo`. Todas entran con la **contraseña inicial común** y la cambian en el primer ingreso. Desde Ajustes se pueden agregar más docentes.
+- **Estudiantes:** se crean importando el CSV de inscriptos de cada comisión. Entran con su **legajo** y la misma contraseña inicial común, y la cambian la primera vez.
+- **Contraseña inicial común:** por defecto `discreta2027`. Se cambia en Ajustes o con la variable `CLAVE_INICIAL` antes del primer arranque. Como este repositorio es público, **conviene cambiarla antes de cargar usuarios**.
+- **Blanquear o asignar:** en Alumnos → Contraseña, un docente puede blanquear (vuelve a la contraseña inicial y pide cambiarla) o asignar una contraseña puntual. También puede blanquear a otro docente desde Ajustes.
+- Las contraseñas se guardan con bcrypt; la nueva no puede ser el usuario ni la contraseña inicial. Tras 6 intentos fallidos se bloquea el ingreso 10 minutos.
+
+## Qué puede hacer cada uno
+
+### Docentes
+| Sección | Qué hace |
+|---|---|
+| Panel | Por comisión: estudiantes que ya ingresaron, unidades terminadas, ánimo del día, preguntas de juegos del mes y podio. Retros abiertas, próximas actividades y acciones pendientes. |
+| Alumnos | Comisiones, importación de CSV, alta individual, ficha de cada estudiante (puntos, historial con motivo y docente, insignias, ánimo de 6 semanas, clases, juegos, retros), contraseña y edición. Gráfico de ánimo y asistencia de la comisión en las últimas 2 semanas. |
+| Puntos | Dar o descontar puntos a varios estudiantes a la vez. **El motivo es obligatorio** y lo ve el estudiante. Hay motivos rápidos y categorías (participación, desafío, trabajo de campo, bonus, ajuste). |
+| Recorrido | Marcar cada unidad del programa como terminada (con fecha) por comisión. Los estudiantes ven un **grafo dirigido** U1 → U7 que avanza. Al completar las unidades de un nivel, toda la comisión gana la insignia del nivel. |
+| Retros | Crear retros abiertas por un rato (10, 15 o 30 minutos, o programadas). **Repositorio** de todo lo dicho, con accionables (★) y **acciones** (pendiente, en marcha, hecha) que los estudiantes ven. |
+| Actividades | Registro de actividades de gamificación hechas o planificadas (juego en clase, repaso, desafío). Pueden dar puntos y una **insignia a quienes estuvieron**; al cargar asistentes se puede marcar de un toque a quienes dijeron "Hoy fui a clase" ese día. Incluye ideas de juegos para el aula. |
+| Ranking | Podio por comisión, ranking general, Copa de comisiones y exportación a CSV. |
+| Ajustes | Contraseña inicial, puntos por acierto, tope diario de juegos, puntos por retro, meta mensual de juegos y docentes. |
+
+### Estudiantes
+- **Ánimo del día** (franja destacada del inicio): cómo se sintieron hoy (5 caras) y si fueron a clase, con un tracker de las últimas 4 semanas.
+- **Puntos y rango**: 9 rangos con nombres de la materia. Al subir de rango se desbloquean **accesorios para el avatar**.
+- **Tu lugar**: el podio de la comisión o, si no están en él, su posición con el de arriba y el de abajo.
+- **Recorrido**: el grafo dirigido de unidades de su comisión.
+- **Juegos**: 15 juegos por unidad, 3 de ellos interactivos. Meta mensual de puntos de juegos y top del mes de la comisión.
+- **Retros**: completar las que estén abiertas (suman 1 punto por participar) y ver "Lo que cambiamos a partir de las retros".
+- **Perfil**: avatar con el kit de AED Studio, accesorios, apodo para el ranking y cambio de contraseña.
+
+## Puntos
+
+| Fuente | Valor por defecto | Dónde se cambia |
+|---|---|---|
+| Docente (participación, desafío, bonus…) | El que elija, con motivo | — |
+| Juegos | 1 por respuesta correcta, hasta 10 por día | Ajustes |
+| Retrospectiva | 1 por participar (una vez por retro) | Ajustes |
+| Actividad en clase | Los que defina la actividad, a quienes estuvieron | Actividades |
+
+## Insignias
+
+- **Recorrido:** Nivel I, II y III (la comisión terminó las unidades del nivel).
+- **En clase:** Primera mano levantada (primer punto por participar), Presente (5 clases marcadas), Bitácora (ánimo registrado 7 días).
+- **Ranking:** Llegué al podio y Primer lugar (quedan aunque después baje).
+- **Retros:** Primer aporte y Circuito de retros (3 retros).
+- **Juegos:** Medio centenar (50 preguntas), Doscientas, Tres días seguidos, Semana completa, Lámpara encendida, Pintor de Venn, Ruta más corta, Fila verdadera, Camino de 5, Camino hamiltoniano, Grafo completo (5 días distintos), Recorrido euleriano (todos los juegos).
+- **Metas del mes:** "Práctica de [mes]" por cada mes en que suma la meta de puntos de juegos (30 por defecto). Se ve el progreso.
+- **Estuve ahí:** las insignias que cada docente crea para una actividad.
+
+## Rangos y accesorios
+
+| Rango | Desde | Accesorio que desbloquea |
+|---|---|---|
+| Proposición simple | 0 | — |
+| Conectivo | 100 | Pin de conectivo |
+| Tautología | 250 | Banderín V |
+| Diagrama de Venn | 450 | Globos de Venn |
+| Anillo | 700 | Marco de Cayley |
+| Grafo conexo | 1.000 | Órbita de grafo |
+| Árbol maximal | 1.350 | Laureles de árbol |
+| Camino mínimo | 1.750 | Ruta de Dijkstra |
+| Paso inductivo | 2.200 | Aura inductiva |
+
+## Juegos
+
+| Unidad | Juego | Tipo |
+|---|---|---|
+| 1 Lógica | Encendé la lámpara | Interactivo: abrir y cerrar llaves de un circuito |
+| 1 Lógica | Tautología o no · V o F · Circuito de llaves | Preguntas |
+| 2 Conjuntos | Pintá el Venn | Interactivo: pintar las zonas de una operación |
+| 2 Conjuntos | Zona sombreada · Cardinales | Preguntas |
+| 3 Estructuras | Tabla de operación · Compuertas | Preguntas |
+| 4 Grafos | Camino mínimo | Interactivo: armar la ruta más corta (Dijkstra) |
+| 4 Grafos | Leé el grafo · Recorridos | Preguntas |
+| 5 Combinatoria | Contá bien | Preguntas |
+| 6 Inducción | Paso inductivo | Preguntas |
+| 7 Recurrencia | El que sigue | Preguntas |
+
+Las preguntas se generan al azar y se corrigen en el servidor. Los docentes pueden jugar para probar, sin sumar puntos.
+
+## Retrospectivas
+
+No están atadas a la nota: son un espacio de reflexión. Suman 1 punto por participar (configurable) y son anónimas por defecto. Cada formato explica cómo se hace y para qué sirve:
+
+| Formato | Columnas | Para qué |
+|---|---|---|
+| Rápida | Lo que funcionó · Lo que mejoraría · Una idea | Tomar el pulso en poco tiempo |
+| Empezar · Dejar · Seguir | Empezar · Dejar · Seguir | Cambios concretos y fáciles de probar |
+| 4L | Me gustó · Aprendí · Me faltó · Desearía | Cerrar una unidad |
+| Estrella de mar (Starfish) | Empezar · Dejar · Seguir · Hacer más · Hacer menos | Ajustar con matices |
+| El velero | Viento · Ancla · Rocas · Isla | Anticipar riesgos antes de un parcial |
+| Reflexión del examen | Qué hice bien · Qué me faltó · Qué voy a hacer distinto · Qué le pido a los profes | Aprender de un parcial más allá de la nota |
+
+## CSV de inscriptos
+
+Sirve una planilla de Excel o Google Sheets guardada como CSV, con coma o punto y coma, con o sin encabezado:
+
+```
+legajo;apellido;nombre
+27801;Gómez;Lucía
+27802;Fernández;Tomás
+```
+
+También vale `legajo,nombre` o dos columnas sin encabezado. Si un legajo ya existe, se actualiza su nombre y su comisión sin tocar su contraseña ni sus puntos. Hay un ejemplo en `ejemplos/inscriptos-ejemplo.csv`.
+
+## Ponerlo en marcha
+
+Requiere **Node.js 22.9 o posterior**. Los datos se guardan en un archivo SQLite dentro de `DATA_DIR`.
+
+```bash
+npm install
+cp .env.ejemplo .env      # completá SESSION_SECRET y CLAVE_INICIAL
+npm start                 # http://localhost:3000
+```
+
+### Docker
+
+```bash
+docker build -t game-discreta .
+docker run -d --name game-discreta -p 3000:3000 \
+  -e SESSION_SECRET="una-frase-larga-y-aleatoria" \
+  -e CLAVE_INICIAL="una-contraseña-inicial" \
+  -v game-discreta-datos:/data game-discreta
+```
+
+### Render (u otro hosting)
+
+El archivo `render.yaml` crea el servicio con un disco persistente en `/data` (requiere un plan con disco). En cualquier hosting:
+
+- Definí `SESSION_SECRET` (largo y aleatorio) y `CLAVE_INICIAL`.
+- `DATA_DIR` tiene que estar en un **disco persistente**: sin disco, la base se borra en cada reinicio.
+- Si va por HTTPS detrás de un proxy, agregá `TRUST_PROXY=1` y `COOKIE_SECURE=1`.
+- Para respaldar, copiá `game-discreta.db` de `DATA_DIR`.
+
+### Datos de ejemplo
+
+```bash
+DATA_DIR=./demo-data npm run demo
+DATA_DIR=./demo-data npm start
+```
+
+Crea 3 comisiones con 12 estudiantes (legajos desde 27801, contraseña `demo1234`), ánimo de 4 semanas y puntos. No lo corras sobre la base real.
+
+## Estructura
+
+```
+src/server.js        API y servidor (Express)
+src/db.js            Esquema SQLite, unidades del programa y ajustes
+src/gamification.js  Rangos, insignias, ranking, recorrido y metas del mes
+src/games.js         Generadores y validación de los juegos
+src/retros.js        Formatos de retrospectiva (columnas, cómo y para qué)
+src/accesorios.js    Accesorios del avatar por rango
+src/csv.js           Lectura del CSV de inscriptos
+public/              Sitio (HTML, CSS y JavaScript sin dependencias)
+public/js/           Vistas comunes, de estudiantes y de docentes
+public/visuales.js   Dibujos: insignias, accesorios, Venn, llaves, compuertas, grafos y árboles
+public/vendor/       Kit de avatares de AED Studio
+scripts/demo.js      Datos de ejemplo
+```
+
+Los avatares usan `aed-avatar.global.js` del kit de AED Studio. El servidor valida cada avatar con el rol de la sesión (un estudiante no puede guardarse un avatar de profe) y cada accesorio con el rango del estudiante.
