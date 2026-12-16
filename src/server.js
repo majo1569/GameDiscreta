@@ -18,9 +18,14 @@ const AEDAvatar = require('../public/vendor/aed-avatar.global.js');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const TZ_OFFSET = parseInt(process.env.TZ_OFFSET_HOURS || '-3', 10); // Argentina: UTC−3
+// Clave para firmar la cookie de sesión. Si no se define SESSION_SECRET, se genera una sola vez
+// y se guarda en la base: así no hay que configurar nada y las sesiones sobreviven a los reinicios.
 const SECRET = process.env.SESSION_SECRET || (() => {
-  console.warn('[aviso] SESSION_SECRET no está definido: las sesiones se cerrarán al reiniciar el servidor.');
-  return crypto.randomBytes(32).toString('hex');
+  const guardada = db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").get();
+  if (guardada) return guardada.value;
+  const nueva = crypto.randomBytes(32).toString('hex');
+  db.prepare("INSERT INTO settings (key, value) VALUES ('session_secret', ?)").run(nueva);
+  return nueva;
 })();
 
 /* ---------- Avatares ---------- */

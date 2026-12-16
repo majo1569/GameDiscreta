@@ -132,32 +132,40 @@ Hay un ejemplo en `ejemplos/inscriptos-ejemplo.csv`.
 
 ## Ponerlo en marcha
 
-Requiere **Node.js 22.9 o posterior**. Los datos se guardan en un archivo SQLite dentro de `DATA_DIR`.
+Requiere **Node.js 22.9 o posterior**. Todo se guarda en un único archivo SQLite dentro de `DATA_DIR` (por defecto, la carpeta `data`). **No hace falta configurar nada más**: la clave que firma las sesiones se genera sola la primera vez y queda guardada en la base.
+
+### En tu computadora
 
 ```bash
 npm install
-cp .env.ejemplo .env      # completá SESSION_SECRET y CLAVE_INICIAL
 npm start                 # http://localhost:3000
 ```
 
-### Docker
+Entrá con un usuario docente (por ejemplo `majo`) y la contraseña inicial `discreta2027`; te va a pedir una propia. **Antes de importar estudiantes, cambiá la contraseña inicial común en Ajustes**, porque este repositorio es público.
+
+### Publicarlo en internet: Railway (recomendado)
+
+El sitio necesita un servidor que quede prendido y un disco donde guardar el archivo de la base.
+
+1. Entrá a [railway.com](https://railway.com) con tu cuenta de GitHub → **New Project → Deploy from GitHub repo** → elegí este repositorio. Railway usa el `Dockerfile` del repo.
+2. En el servicio: **Settings → Volumes → Add volume** con *mount path* `/data`. Ese volumen es el disco: sin él, la base se borra en cada actualización.
+3. **Settings → Networking → Generate domain** para tener la dirección pública. Ese es el enlace para el campus.
+
+No hace falta cargar variables. Si querés fijar la contraseña inicial desde el arranque, podés agregar `CLAVE_INICIAL`, pero también se cambia en Ajustes.
+
+### Otras opciones
+
+- **Render**: el archivo `render.yaml` crea el servicio con un disco en `/data` (requiere un plan pago con disco).
+- **Docker** en un servidor propio o de la facultad:
 
 ```bash
 docker build -t game-discreta .
-docker run -d --name game-discreta -p 3000:3000 \
-  -e SESSION_SECRET="una-frase-larga-y-aleatoria" \
-  -e CLAVE_INICIAL="una-contraseña-inicial" \
-  -v game-discreta-datos:/data game-discreta
+docker run -d --name game-discreta -p 3000:3000 -v game-discreta-datos:/data game-discreta
 ```
 
-### Render (u otro hosting)
+- **Vercel no sirve tal como está**: ejecuta el código en funciones que no tienen un disco que se conserve, así que la base SQLite se perdería. Haría falta pasar los datos a una base externa.
 
-El archivo `render.yaml` crea el servicio con un disco persistente en `/data` (requiere un plan con disco). En cualquier hosting:
-
-- Definí `SESSION_SECRET` (largo y aleatorio) y `CLAVE_INICIAL`.
-- `DATA_DIR` tiene que estar en un **disco persistente**: sin disco, la base se borra en cada reinicio.
-- Si va por HTTPS detrás de un proxy, agregá `TRUST_PROXY=1` y `COOKIE_SECURE=1`.
-- Para respaldar, copiá `game-discreta.db` de `DATA_DIR`.
+Para respaldar, copiá `game-discreta.db` de `DATA_DIR`.
 
 ### Datos de ejemplo
 
