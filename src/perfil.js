@@ -63,11 +63,11 @@ function validarPerfil(body) {
 }
 
 function leerPerfil(userId) {
-  const r = db.prepare('SELECT datos, mostrar_nombre, updated_at FROM perfiles WHERE user_id = ?').get(userId);
-  if (!r) return { datos: {}, mostrar_nombre: true, updated_at: null };
+  const r = db.prepare('SELECT datos, updated_at FROM perfiles WHERE user_id = ?').get(userId);
+  if (!r) return { datos: {}, updated_at: null };
   let datos = {};
   try { datos = JSON.parse(r.datos) || {}; } catch { datos = {}; }
-  return { datos, mostrar_nombre: !!r.mostrar_nombre, updated_at: r.updated_at };
+  return { datos, updated_at: r.updated_at };
 }
 const respondidas = datos => PREGUNTAS.filter(p => datos[p.id] != null && datos[p.id] !== '' && !(Array.isArray(datos[p.id]) && !datos[p.id].length)).length;
 
@@ -98,22 +98,21 @@ function canonico(id, texto) {
 const tituloBonito = s => s.length && s === s.toLowerCase() ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
 // Cuenta respuestas de texto agrupando variantes ("boca", "Boca Jrs" → Boca Juniors).
-function agruparTexto(filas, id, conPersonas) {
+function agruparTexto(filas, id) {
   const grupos = new Map();
   for (const f of filas) {
     const v = f.datos[id];
     if (!v) continue;
     const { k, nombre } = canonico(id, v);
     if (!k) continue;
-    if (!grupos.has(k)) grupos.set(k, { nombre, variantes: new Map(), n: 0, personas: [] });
+    if (!grupos.has(k)) grupos.set(k, { nombre, variantes: new Map(), n: 0 });
     const g = grupos.get(k);
     g.n++;
     g.variantes.set(v, (g.variantes.get(v) || 0) + 1);
-    if (conPersonas && f.mostrar) g.personas.push(f.persona);
   }
   return [...grupos.values()].map(g => {
     const nombre = g.nombre || tituloBonito([...g.variantes.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]);
-    return { nombre, n: g.n, ...(conPersonas ? { personas: g.personas.slice(0, 8), anonimos: g.n - g.personas.length } : {}) };
+    return { nombre, n: g.n };
   }).sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'));
 }
 const contarOpciones = (filas, p) => p.opciones.map(o => ({ nombre: o, n: filas.filter(f => (p.tipo === 'multi' ? (f.datos[p.id] || []).includes(o) : f.datos[p.id] === o)).length }));
@@ -146,19 +145,22 @@ function mezclar(arr, semilla) {
   return a;
 }
 
-// Resumen de una comisión. personaDe(row) arma { nombre, avatar, accesorio } de cada estudiante.
+// Resumen de una comisión: solo totales y frases sin nombre; nunca qué contestó cada persona.
+// personaDe(row) arma { nombre, avatar, accesorio } para el mosaico de quienes completaron su perfil.
 function conoceComision(comisionId, personaDe, hoy) {
   const total = db.prepare("SELECT COUNT(*) n FROM users WHERE comision_id = ? AND role = 'alumno' AND activo = 1").get(comisionId).n;
-  const filas = db.prepare(`SELECT u.id, u.nombre, u.alias, u.avatar, u.accesorio, p.datos, p.mostrar_nombre
+  const filas = db.prepare(`SELECT u.id, u.nombre, u.alias, u.avatar, u.accesorio, p.datos
                             FROM perfiles p JOIN users u ON u.id = p.user_id
                             WHERE u.comision_id = ? AND u.role = 'alumno' AND u.activo = 1`).all(comisionId)
-    .map(r => { let d = {}; try { d = JSON.parse(r.datos) || {}; } catch { d = {}; } return { datos: d, mostrar: !!r.mostrar_nombre, persona: personaDe(r) }; })
+    .map(r => { let d = {}; try { d = JSON.parse(r.datos) || {}; } catch { d = {}; } return { datos: d, persona: personaDe(r) }; })
     .filter(f => respondidas(f.datos) > 0);
+  // Con muy pocos perfiles, cualquier resumen dejaría ver la respuesta de una persona.
+  if (filas.length < MIN_GRUPO) return { total, respondieron: filas.length, minGrupo: MIN_GRUPO, bloqueado: true, caras: [] };
   const con = id => filas.filter(f => f.datos[id] != null);
   const privado = (id, fn) => { const fs = con(id); return fs.length >= MIN_GRUPO ? { n: fs.length, datos: fn(fs) } : { n: fs.length, datos: null }; };
 
   const ciudades = privado('ciudad', fs => {
-    const g = agruparTexto(fs, 'ciudad', false);
+    const g = agruparTexto(fs, 'ciudad');
     const grandes = g.filter(x => x.n >= 2), otras = g.filter(x => x.n < 2).reduce((s, x) => s + x.n, 0);
     return otras ? grandes.concat([{ nombre: 'Otras ciudades', n: otras, otras: true }]) : grandes;
   });
@@ -171,20 +173,20 @@ function conoceComision(comisionId, personaDe, hoy) {
 
   return {
     total, respondieron: filas.length, minGrupo: MIN_GRUPO,
-    caras: mezclar(filas.filter(f => f.mostrar).map(f => f.persona), 'caras' + hoy).slice(0, 40),
+    caras: mezclar(filas.map(f => f.persona), 'caras' + hoy).slice(0, 40),
     edades, ciudades,
     convivencia: privado('convivencia', fs => contarOpciones(fs, PREG.convivencia)),
     trabaja: privado('trabaja', fs => contarOpciones(fs, PREG.trabaja)),
     primeraVez: privado('primera_vez', fs => contarOpciones(fs, PREG.primera_vez)),
     deportes: { n: con('deportes').length, datos: contarOpciones(con('deportes'), PREG.deportes) },
-    deporte: agruparTexto(filas, 'deporte', false).slice(0, 8),
-    equipos: agruparTexto(filas, 'equipo', false).slice(0, 10),
+    deporte: agruparTexto(filas, 'deporte').slice(0, 8),
+    equipos: agruparTexto(filas, 'equipo').slice(0, 10),
     generos: { n: con('generos').length, datos: contarOpciones(con('generos'), PREG.generos).filter(x => x.n).sort((a, b) => b.n - a.n) },
-    lenguajes: agruparTexto(filas, 'lenguaje', false).slice(0, 10),
-    series: agruparTexto(filas, 'serie', true).slice(0, 18),
-    libros: agruparTexto(filas, 'libro', true).slice(0, 18),
-    musica: agruparTexto(filas, 'musica', true).slice(0, 18),
-    recomienda: agruparTexto(filas, 'recomienda', true).slice(0, 12),
+    lenguajes: agruparTexto(filas, 'lenguaje').slice(0, 10),
+    series: agruparTexto(filas, 'serie').slice(0, 18),
+    libros: agruparTexto(filas, 'libro').slice(0, 18),
+    musica: agruparTexto(filas, 'musica').slice(0, 18),
+    recomienda: agruparTexto(filas, 'recomienda').slice(0, 12),
     tiempoLibre: palabras(filas, 'tiempo_libre'),
     frases: { por_que: frasesDe('por_que'), ilusion: frasesDe('ilusion'), espera: frasesDe('espera') },
   };

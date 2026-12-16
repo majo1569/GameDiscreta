@@ -67,10 +67,9 @@ async function seccionPerfilComision(box, bienvenida) {
     ${bienvenida ? '<div class="bienvenida"><b>¡Bienvenida, bienvenido!</b> Armá tu avatar arriba y contanos un poco de vos acá abajo. Todo es opcional.</div>' : ''}
     <div class="mapa-head"><div><h2>Completá tu perfil</h2><p class="small muted" style="margin-top:4px">Con tus respuestas armamos <a href="#/comision">Conocé la comisión</a>. Todas las preguntas son opcionales.</p></div>
       <div class="pf-progreso"><b id="pf-n">${resp()}</b><span class="small muted">de ${p.preguntas.length} · con ${p.meta} ganás la insignia <i>Perfil completo</i></span><div class="mini-barra"><i id="pf-barra" style="width:${Math.min(100, resp() / p.meta * 100)}%"></i></div></div></div>
-    <div class="aviso-privado small"><b>Qué ve cada quien.</b> Tus compañeros ven gráficos de toda la comisión. Edad, ciudad, con quién vivís, si trabajás y si recursás solo aparecen agrupados y cuando respondieron al menos ${p.minGrupo}; las frases sobre la carrera aparecen sin nombre. La cátedra ve tus respuestas.</div>
+    <div class="aviso-privado small"><b>Nadie ve tus respuestas una por una.</b> Ni tus compañeros ni la cátedra: el sitio solo muestra un resumen de toda la comisión, sin nombres. Edad, ciudad, con quién vivís, si trabajás y si recursás aparecen recién cuando respondieron al menos ${p.minGrupo}.</div>
     <form id="f-perfil">
       ${grupos.map(g => `<fieldset class="pf-grupo"><legend>${esc(g)}</legend><div class="form-grid">${p.preguntas.filter(q => q.grupo === g).map(campo).join('')}</div></fieldset>`).join('')}
-      <label class="check-linea"><input type="checkbox" name="mostrar" ${p.mostrar_nombre ? 'checked' : ''}> Mostrar mi nombre o apodo junto a mis pelis, libros, música y recomendaciones</label>
       <div class="btn-row"><button class="btn primario">Guardar mi perfil</button>${p.updated_at ? `<span class="small muted">Guardado el ${fmtFecha(p.updated_at)}</span>` : ''}</div>
     </form>`;
   const f = $('#f-perfil', box);
@@ -93,7 +92,7 @@ async function seccionPerfilComision(box, bienvenida) {
     e.preventDefault();
     try {
       const datos = leer();
-      const r = await PUT('/api/me/perfil', { datos, mostrar_nombre: f.mostrar.checked });
+      const r = await PUT('/api/me/perfil', { datos });
       Object.keys(d).forEach(k => delete d[k]); Object.assign(d, Object.fromEntries(Object.entries(datos).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length))));
       $('#pf-n', box).textContent = r.respondidas; $('#pf-barra', box).style.width = Math.min(100, r.respondidas / r.meta * 100) + '%';
       toast(r.respondidas >= r.meta ? '¡Perfil completo! Ya tenés la insignia.' : 'Perfil guardado.');
@@ -138,10 +137,6 @@ function privadoHTML(bloque, minimo, render) {
   if (bloque.datos) return render(bloque.datos) + `<p class="small muted nota-n">${plural(bloque.n, 'respuesta')}</p>`;
   return `<p class="muted small privado">Se muestra cuando respondan al menos ${minimo} (${bloque.n === 1 ? 'va 1' : `van ${bloque.n}`}). Así nadie queda identificado.</p>`;
 }
-function personasHTML(it) {
-  const extra = it.anonimos ? `<span class="small muted">${it.personas.length ? '+' : ''}${it.anonimos}${it.personas.length ? '' : ' sin nombre'}</span>` : '';
-  return `<span class="pila">${it.personas.slice(0, 5).map(p => `<span title="${esc(p.nombre)}">${avatarHTML(p.avatar, 26, 'estudiante', p.accesorio)}</span>`).join('')}${extra}</span>`;
-}
 const hashColor = (s, n) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % n; };
 const TAPAS = ['#2F5BFF', '#1A2547', '#0E8F5E', '#D93A40', '#FFD84A', '#7C86A3'];
 
@@ -158,13 +153,13 @@ async function vistaConoce(selId) {
   const r = await GET('/api/conoce' + (esDoc ? '?comision=' + cid : ''));
   const nom = r.comision.nombre;
   const quote = lista => lista.length ? `<div class="frases">${lista.map((t, i) => `<blockquote class="frase f${i % 4}">${esc(t)}</blockquote>`).join('')}</div>` : '<p class="muted small">Todavía nadie respondió.</p>';
-  const cartas = (lista, vacio, cls) => lista.length ? `<ul class="cartas ${cls || ''}">${lista.map(it => `<li><b>${esc(it.nombre)}</b>${it.n > 1 ? `<span class="veces">${it.n}</span>` : ''}${personasHTML(it)}</li>`).join('')}</ul>` : `<p class="muted small">${vacio}</p>`;
+  const cartas = (lista, vacio, cls) => lista.length ? `<ul class="cartas ${cls || ''}">${lista.map(it => `<li><b>${esc(it.nombre)}</b>${it.n > 1 ? `<span class="veces" title="${plural(it.n, 'persona lo eligió', 'personas lo eligieron')}">${it.n}</span>` : ''}</li>`).join('')}</ul>` : `<p class="muted small">${vacio}</p>`;
   const maxPal = Math.max(1, ...r.tiempoLibre.map(p => p.n));
   main.innerHTML = `
     <div class="page-head"><div><h1>Conocé la ${esc(nom)}</h1><p>${r.respondieron ? `${plural(r.respondieron, 'persona completó', 'personas completaron')} su perfil, de ${r.total}.` : 'Todavía nadie completó su perfil.'}</p></div>
       <div class="btn-row">${esDoc ? `<select class="input" id="cn-sel" style="margin:0;width:auto" aria-label="Comisión">${comisiones.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>` : `<a class="btn ${r.miPerfil ? '' : 'primario'}" href="#/perfil">${r.miPerfil ? 'Editar mi perfil' : 'Completar mi perfil'}</a>`}</div></div>
     ${r.caras.length ? `<section class="panel mosaico-caras" aria-label="Quienes completaron su perfil">${r.caras.map(p => `<span title="${esc(p.nombre)}">${avatarHTML(p.avatar, 46, 'estudiante', p.accesorio)}</span>`).join('')}</section>` : ''}
-    ${!r.respondieron ? `<section class="panel vacio-estado"><h3>El tablero se arma con los perfiles</h3><p>${esDoc ? 'Pediles a los estudiantes que completen su perfil desde la sección Perfil: tarda dos minutos.' : 'Sé la primera persona: completá tu perfil y aparecé acá.'}</p></section>` : `
+    ${r.bloqueado ? `<section class="panel vacio-estado"><h3>El tablero se abre con ${r.minGrupo} perfiles completos</h3><p>${r.respondieron ? `Van ${r.respondieron} de ${r.minGrupo}. ` : ''}Hasta entonces no mostramos nada, para que nadie pueda adivinar qué contestó cada persona.</p><p>${esDoc ? 'Pediles a los estudiantes que completen su perfil desde la sección Perfil: tarda dos minutos.' : 'Completá tu perfil e invitá a tus compañeros.'}</p></section>` : `
     <h2 class="seccion-conoce">Quiénes somos</h2>
     <div class="conoce-grid">
       <section class="panel"><h3>Edades</h3>${privadoHTML(r.edades, r.minGrupo, d => columnasSVG(d))}</section>
@@ -190,7 +185,7 @@ async function vistaConoce(selId) {
     <h2 class="seccion-conoce">Pelis, música y libros</h2>
     <section class="panel"><h3>Lo último que vimos</h3>${cartas(r.series, 'Todavía nadie contó qué vio.', 'cartelera')}</section>
     <section class="panel" style="margin-top:18px"><h3>La biblioteca de la ${esc(nom)}</h3>
-      ${r.libros.length ? `<div class="estante">${r.libros.map(l => `<div class="libro"><div class="tapa" style="--tapa:${TAPAS[hashColor(l.nombre, TAPAS.length)]}"><span>${esc(l.nombre)}</span></div>${l.n > 1 ? `<span class="veces">${plural(l.n, 'lector', 'lectores')}</span>` : ''}${personasHTML(l)}</div>`).join('')}</div>` : '<p class="muted small">Todavía nadie contó qué leyó.</p>'}</section>
+      ${r.libros.length ? `<div class="estante">${r.libros.map(l => `<div class="libro"><div class="tapa" style="--tapa:${TAPAS[hashColor(l.nombre, TAPAS.length)]}"><span>${esc(l.nombre)}</span></div>${l.n > 1 ? `<span class="veces">${plural(l.n, 'lector', 'lectores')}</span>` : ''}</div>`).join('')}</div>` : '<p class="muted small">Todavía nadie contó qué leyó.</p>'}</section>
     <div class="grid-2" style="margin-top:18px">
       <section class="panel"><h3>Lo que escuchamos</h3>${cartas(r.musica, 'Todavía nadie eligió un artista.')}</section>
       <section class="panel"><h3>Recomendaciones de la comisión</h3>${cartas(r.recomienda, 'Todavía no hay recomendaciones.')}</section>
@@ -268,12 +263,4 @@ async function vistaReclamos() {
   filas().forEach(tr => { $('[data-ok]', tr).onclick = () => resolver([tr], 'aprobar'); $('[data-no]', tr).onclick = () => rechazar([tr]); });
   $('#lote-ok').onclick = () => resolver(marcados(), 'aprobar');
   $('#lote-no').onclick = () => rechazar(marcados());
-}
-
-/* Respuestas del perfil en la ficha docente. */
-async function perfilEnFicha(id) {
-  const p = await GET(`/api/docente/alumnos/${id}/perfil`);
-  const resp = p.preguntas.filter(q => p.datos[q.id] != null);
-  if (!resp.length) return '<p class="muted">Todavía no completó su perfil.</p>';
-  return `<dl class="perfil-resp">${resp.map(q => `<dt>${esc(q.label)}</dt><dd>${esc(Array.isArray(p.datos[q.id]) ? p.datos[q.id].join(', ') : p.datos[q.id])}</dd>`).join('')}</dl>`;
 }

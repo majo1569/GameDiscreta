@@ -400,15 +400,14 @@ app.delete('/api/reclamos/:id', auth('alumno'), wrap((req, res) => {
 const personaPublica = r => ({ nombre: nombrePublico(r), avatar: avatarDe({ ...r, role: 'alumno' }), accesorio: r.accesorio || null });
 app.get('/api/me/perfil', auth('alumno'), wrap((req, res) => {
   const p = Perfil.leerPerfil(req.user.id);
-  res.json({ ...p, preguntas: Perfil.PREGUNTAS, meta: Perfil.PARA_INSIGNIA, minGrupo: Perfil.MIN_GRUPO });
+  res.json({ datos: p.datos, updated_at: p.updated_at, preguntas: Perfil.PREGUNTAS, meta: Perfil.PARA_INSIGNIA, minGrupo: Perfil.MIN_GRUPO });
 }));
 app.put('/api/me/perfil', auth('alumno'), wrap((req, res) => {
   let datos;
   try { datos = Perfil.validarPerfil(req.body.datos || {}); } catch (e) { fail(400, e.message); }
-  const mostrar = req.body.mostrar_nombre === false ? 0 : 1;
-  db.prepare(`INSERT INTO perfiles (user_id, datos, mostrar_nombre, updated_at) VALUES (?,?,?,?)
-              ON CONFLICT(user_id) DO UPDATE SET datos = excluded.datos, mostrar_nombre = excluded.mostrar_nombre, updated_at = excluded.updated_at`)
-    .run(req.user.id, JSON.stringify(datos), mostrar, now());
+  db.prepare(`INSERT INTO perfiles (user_id, datos, updated_at) VALUES (?,?,?)
+              ON CONFLICT(user_id) DO UPDATE SET datos = excluded.datos, updated_at = excluded.updated_at`)
+    .run(req.user.id, JSON.stringify(datos), now());
   res.json({ respondidas: Perfil.respondidas(datos), meta: Perfil.PARA_INSIGNIA });
 }));
 app.get('/api/conoce', auth(), wrap((req, res) => {
@@ -857,12 +856,6 @@ D.post('/reclamos/resolver', wrap((req, res) => {
   })();
   coms.forEach(c => G.ranking(c));
   res.json({ ok: true, cantidad: hechos, omitidos: items.length - hechos, pendientes: reclamosPendientes() });
-}));
-
-D.get('/alumnos/:id/perfil', wrap((req, res) => {
-  const u = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'alumno'").get(req.params.id);
-  if (!u) fail(404, 'No encontramos ese estudiante.');
-  res.json({ ...Perfil.leerPerfil(u.id), preguntas: Perfil.PREGUNTAS });
 }));
 
 // Ajustes
