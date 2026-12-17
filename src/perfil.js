@@ -65,8 +65,8 @@ function validarPerfil(body) {
 // Qué respuestas eligió mostrar el estudiante en su perfil (por defecto, ninguna).
 const limpiarVisibles = v => [...new Set((Array.isArray(v) ? v : []).filter(id => PREG[id]))];
 
-function leerPerfil(userId) {
-  const r = db.prepare('SELECT datos, visibles, updated_at FROM perfiles WHERE user_id = ?').get(userId);
+async function leerPerfil(userId) {
+  const r = (await db.get('SELECT datos, visibles, updated_at FROM perfiles WHERE user_id = ?', userId));
   if (!r) return { datos: {}, visibles: [], updated_at: null };
   let datos = {}, visibles = [];
   try { datos = JSON.parse(r.datos) || {}; } catch { datos = {}; }
@@ -157,11 +157,11 @@ function respuestasDe(perfil, todas) {
 
 // Resumen de una comisión: solo totales y frases sin nombre; nunca qué contestó cada persona.
 // personaDe(row) arma { nombre, avatar, accesorio } para el mosaico de quienes completaron su perfil.
-function conoceComision(comisionId, personaDe, hoy) {
-  const total = db.prepare("SELECT COUNT(*) n FROM users WHERE comision_id = ? AND role = 'alumno' AND activo = 1").get(comisionId).n;
-  const filas = db.prepare(`SELECT u.id, u.nombre, u.alias, u.avatar, u.accesorio, p.datos
+async function conoceComision(comisionId, personaDe, hoy) {
+  const total = (await db.get("SELECT COUNT(*) n FROM users WHERE comision_id = ? AND role = 'alumno' AND activo = 1", comisionId)).n;
+  const filas = (await db.all(`SELECT u.id, u.nombre, u.alias, u.avatar, u.accesorio, p.datos
                             FROM perfiles p JOIN users u ON u.id = p.user_id
-                            WHERE u.comision_id = ? AND u.role = 'alumno' AND u.activo = 1`).all(comisionId)
+                            WHERE u.comision_id = ? AND u.role = 'alumno' AND u.activo = 1`, comisionId))
     .map(r => { let d = {}; try { d = JSON.parse(r.datos) || {}; } catch { d = {}; } return { datos: d, persona: personaDe(r) }; })
     .filter(f => respondidas(f.datos) > 0);
   // Con muy pocos perfiles, cualquier resumen dejaría ver la respuesta de una persona.

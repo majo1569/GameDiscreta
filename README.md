@@ -132,7 +132,7 @@ Hay un ejemplo en `ejemplos/inscriptos-ejemplo.csv`.
 
 ## Ponerlo en marcha
 
-Requiere **Node.js 22.9 o posterior**. Todo se guarda en un único archivo SQLite dentro de `DATA_DIR` (por defecto, la carpeta `data`). **No hace falta configurar nada más**: la clave que firma las sesiones se genera sola la primera vez y queda guardada en la base.
+Requiere **Node.js 22.9 o posterior**. Los datos se guardan en una base SQLite: en tu computadora es un archivo dentro de `DATA_DIR` (por defecto, la carpeta `data`); publicado en internet, es una base gratuita de **Turso** (SQLite en la nube). La clave que firma las sesiones se genera sola la primera vez y queda guardada en la base.
 
 ### En tu computadora
 
@@ -143,33 +143,47 @@ npm start                 # http://localhost:3000
 
 Entrá con un usuario docente (por ejemplo `majo`) y la contraseña inicial `discreta2027`; te va a pedir una propia. **Antes de importar estudiantes, cambiá la contraseña inicial común en Ajustes**, porque este repositorio es público.
 
-### Publicarlo en internet: Railway (recomendado)
+### Publicarlo en internet gratis: Vercel + Turso
 
-El sitio necesita un servidor que quede prendido y un disco donde guardar el archivo de la base.
+Vercel publica el sitio y Turso guarda los datos (puntos, retros, perfiles, reclamos) durante todo el cuatrimestre. Los dos tienen plan gratuito sin tarjeta y no se "duermen". Se hace una sola vez:
 
-1. Entrá a [railway.com](https://railway.com) con tu cuenta de GitHub → **New Project → Deploy from GitHub repo** → elegí este repositorio. Railway usa el `Dockerfile` del repo.
-2. En el servicio: **Settings → Volumes → Add volume** con *mount path* `/data`. Ese volumen es el disco: sin él, la base se borra en cada actualización.
-3. **Settings → Networking → Generate domain** para tener la dirección pública. Ese es el enlace para el campus.
+**1. La base de datos en Turso**
 
-No hace falta cargar variables. Si querés fijar la contraseña inicial desde el arranque, podés agregar `CLAVE_INICIAL`, pero también se cambia en Ajustes.
+1. Entrá a [turso.tech](https://turso.tech) → **Sign up** con tu cuenta de GitHub.
+2. **Create database** → nombre `game-discreta`. Si te deja elegir región, elegí **AWS US East (Virginia)**, que es donde Vercel corre el sitio.
+3. En la página de la base, copiá la **URL** (empieza con `libsql://`).
+4. En la misma página, generá un token (**Create token**; sin vencimiento y con lectura y escritura) y copialo. Guardalo como una contraseña: con él se puede leer y cambiar la base.
 
-**Plan gratis de Railway.** Alcanza para este sitio: el servicio se "duerme" después de unos minutos sin visitas y se despierta solo con la siguiente (tarda unos segundos), y el volumen gratis es de 0,5 GB (la base ocupa unos pocos MB). Si se terminara el crédito del mes, el sitio se detiene hasta el mes siguiente pero el volumen se conserva. Fijate que la cuenta figure en el plan **Free** o **Hobby** y no en **Trial**: Railway borra los volúmenes de cuentas de prueba 30 días después de que vence su crédito.
+**2. El sitio en Vercel**
+
+1. Entrá a [vercel.com](https://vercel.com) con tu cuenta de GitHub → **Add New → Project** → elegí el repositorio `GameDiscreta` → **Import**.
+2. Antes de publicar, abrí **Environment Variables** y cargá estas dos:
+   - `TURSO_DATABASE_URL` = la URL de Turso
+   - `TURSO_AUTH_TOKEN` = el token
+3. **Deploy**. Al terminar, Vercel te da la dirección pública (algo como `game-discreta.vercel.app`): ese es el enlace para el campus.
+
+La primera visita crea las tablas y los usuarios docentes. No hay que configurar nada más. Si te olvidaste las variables, el sitio lo avisa con un mensaje; cargalas en **Settings → Environment Variables** y volvé a publicar (**Deployments → ⋯ → Redeploy**).
+
+**Atajo:** en Vercel también podés ir a **Storage → Create Database → Turso**: crea la base y carga las dos variables solo. Elegí el plan gratuito.
+
+Cada vez que se sube un cambio al repositorio, Vercel vuelve a publicar solo; los datos quedan en Turso y no se tocan.
+
+**Cuánto alcanza el plan gratis.** Turso Free da 5 GB y millones de lecturas por mes; con 6 comisiones de 100 estudiantes la base ocupa unos pocos MB. Vercel Hobby es para uso no comercial, como una materia.
 
 ### Otras opciones
 
-- **Render**: el archivo `render.yaml` crea el servicio con un disco en `/data` (requiere un plan pago con disco).
-- **Docker** en un servidor propio o de la facultad:
+- **Docker** en un servidor propio o de la facultad (guarda la base en un archivo):
 
 ```bash
 docker build -t game-discreta .
 docker run -d --name game-discreta -p 3000:3000 -v game-discreta-datos:/data game-discreta
 ```
 
-- **Vercel no sirve tal como está**: ejecuta el código en funciones que no tienen un disco que se conserve, así que la base SQLite se perdería. Haría falta pasar los datos a una base externa.
+- Cualquier hosting de Node con las dos variables de Turso funciona igual que Vercel.
 
 ### Respaldos
 
-En **Ajustes → Descargar respaldo** cualquier docente baja un archivo `.db` con todo (usuarios, puntos, reclamos, retros, ánimo, perfiles). Conviene bajarlo cada semana y guardarlo en Drive. Para restaurarlo, ese archivo se pone como `game-discreta.db` dentro de `DATA_DIR` con el sitio apagado.
+En **Ajustes → Descargar respaldo** cualquier docente baja un archivo `.sql` con todo (usuarios, puntos, reclamos, retros, ánimo, perfiles). Conviene bajarlo cada semana y guardarlo en Drive. Se abre con [DB Browser for SQLite](https://sqlitebrowser.org) (**Archivo → Importar → Base de datos desde archivo SQL**) y con él se puede rearmar la base en Turso o en un archivo local.
 
 ### Datos de ejemplo
 
@@ -184,7 +198,7 @@ Crea 3 comisiones con 12 estudiantes (legajos desde 27801, contraseña `demo1234
 
 ```
 src/server.js        API y servidor (Express)
-src/db.js            Esquema SQLite, unidades del programa y ajustes
+src/db.js            Conexión (archivo local o Turso), esquema SQLite, unidades y ajustes
 src/gamification.js  Rangos, insignias, ranking, recorrido y metas del mes
 src/games.js         Generadores y validación de los juegos
 src/retros.js        Formatos de retrospectiva (columnas, cómo y para qué)

@@ -41,17 +41,16 @@ const CATEGORIAS = {
 // Las que la cátedra puede elegir al dar puntos a mano.
 const CATEGORIAS_MANUALES = ['participacion', 'desafio', 'campo', 'bonus', 'ajuste'];
 
-function totalDe(userId) {
-  return db.prepare('SELECT COALESCE(SUM(amount),0) t FROM points WHERE user_id = ?').get(userId).t;
+async function totalDe(userId) {
+  return (await db.get('SELECT COALESCE(SUM(amount),0) t FROM points WHERE user_id = ?', userId)).t;
 }
 
-const otorgar = db.prepare('INSERT OR IGNORE INTO insignias_ganadas (user_id, insignia) VALUES (?, ?)');
 
 // Ranking de una comisión (o de todas). Registra de paso quién llegó al podio o al primer lugar.
-function ranking(comisionId) {
+async function ranking(comisionId) {
   const where = comisionId ? 'AND u.comision_id = ?' : '';
   const args = comisionId ? [comisionId] : [];
-  const rows = db.prepare(`
+  const rows = (await db.all(`
     SELECT u.id, u.legajo, u.nombre, u.alias, u.avatar, u.accesorio, u.comision_id, c.nombre AS comision,
            COALESCE(SUM(p.amount),0) AS puntos
     FROM users u
@@ -60,7 +59,7 @@ function ranking(comisionId) {
     WHERE u.role = 'alumno' AND u.activo = 1 ${where}
     GROUP BY u.id
     ORDER BY puntos DESC, u.nombre COLLATE NOCASE ASC
-  `).all(...args);
+  `, ...args));
   let pos = 0, prev = null;
   rows.forEach((r, i) => {
     if (prev === null || r.puntos !== prev) { pos = i + 1; prev = r.puntos; }
@@ -68,20 +67,20 @@ function ranking(comisionId) {
     r.rango = rangoPara(r.puntos).nombre;
   });
   if (comisionId) {
-    db.transaction(() => {
-      for (const r of rows) {
-        if (r.puntos <= 0 || r.posicion > 3) break;
-        otorgar.run(r.id, 'podio');
-        if (r.posicion === 1) otorgar.run(r.id, 'primer-lugar');
-      }
-    })();
+    const valores = [];
+    for (const r of rows) {
+      if (r.puntos <= 0 || r.posicion > 3) break;
+      valores.push([r.id, 'podio']);
+      if (r.posicion === 1) valores.push([r.id, 'primer-lugar']);
+    }
+    if (valores.length) await db.run(`INSERT OR IGNORE INTO insignias_ganadas (user_id, insignia) VALUES ${valores.map(() => '(?, ?)').join(', ')}`, ...valores.flat());
   }
   return rows;
 }
 
 // "Copa de comisiones": promedio de puntos por estudiante.
-function copaComisiones() {
-  return db.prepare(`
+async function copaComisiones() {
+  return (await db.all(`
     SELECT c.id, c.nombre,
            COUNT(DISTINCT u.id) AS alumnos,
            COALESCE((SELECT SUM(p.amount) FROM points p JOIN users u2 ON u2.id = p.user_id
@@ -89,15 +88,15 @@ function copaComisiones() {
     FROM comisiones c
     LEFT JOIN users u ON u.comision_id = c.id AND u.role='alumno' AND u.activo=1
     GROUP BY c.id
-  `).all().map(c => ({ ...c, promedio: c.alumnos ? Math.round((c.total / c.alumnos) * 10) / 10 : 0 }))
+  `)).map(c => ({ ...c, promedio: c.alumnos ? Math.round((c.total / c.alumnos) * 10) / 10 : 0 }))
     .sort((a, b) => b.promedio - a.promedio || b.total - a.total);
 }
 
 // Recorrido de una comisión: unidades del programa y cuáles terminó.
-function recorrido(comisionId) {
-  return db.prepare(`SELECT u.id, u.numero, u.nombre, u.nivel, uc.terminada_at
+async function recorrido(comisionId) {
+  return (await db.all(`SELECT u.id, u.numero, u.nombre, u.nivel, uc.terminada_at
                      FROM unidades u LEFT JOIN unidad_comision uc ON uc.unidad_id = u.id AND uc.comision_id = ?
-                     ORDER BY u.numero`).all(comisionId || -1);
+                     ORDER BY u.numero`, comisionId || -1));
 }
 
 // Insignias del sistema. Cada una tiene un dibujo propio que arma el sitio.
@@ -128,16 +127,16 @@ const INSIGNIAS = [
   { id: 'todos-juegos', grupo: 'Juegos', nombre: 'Recorrido euleriano', desc: 'Probaste todos los juegos.', icono: 'euler' },
 ];
 
-function insigniasDe(user, totalJuegos) {
+async function insigniasDe(user, totalJuegos) {
   const ganadas = new Map(); // id → fecha si se conoce
   const marcar = (id, fecha) => { if (!ganadas.has(id)) ganadas.set(id, fecha || null); };
 
   // Persistentes (podio y primer lugar): se registran al calcular el ranking.
-  if (user.comision_id) ranking(user.comision_id);
-  for (const r of db.prepare('SELECT insignia, ganada_at FROM insignias_ganadas WHERE user_id = ?').all(user.id)) marcar(r.insignia, r.ganada_at);
+  if (user.comision_id) await ranking(user.comision_id);
+  for (const r of (await db.all('SELECT insignia, ganada_at FROM insignias_ganadas WHERE user_id = ?', user.id))) marcar(r.insignia, r.ganada_at);
 
-  const rounds = db.prepare(`SELECT game, correct, answered_at FROM game_rounds
-                             WHERE user_id = ? AND answered_at IS NOT NULL ORDER BY answered_at`).all(user.id);
+  const rounds = (await db.all(`SELECT game, correct, answered_at FROM game_rounds
+                             WHERE user_id = ? AND answered_at IS NOT NULL ORDER BY answered_at`, user.id));
   const primer = rounds.find(r => r.correct); if (primer) marcar('primer-acierto', primer.answered_at);
   let racha = 0, mejor = 0;
   for (const r of rounds) { racha = r.correct ? racha + 1 : 0; mejor = Math.max(mejor, racha); }
@@ -162,26 +161,26 @@ function insigniasDe(user, totalJuegos) {
   if (mejorSeguidos >= 3) marcar('dias-3');
   if (mejorSeguidos >= 7) marcar('dias-7');
 
-  const pc = db.prepare("SELECT MIN(created_at) f FROM points WHERE user_id = ? AND category = 'participacion' AND amount > 0").get(user.id);
+  const pc = (await db.get("SELECT MIN(created_at) f FROM points WHERE user_id = ? AND category = 'participacion' AND amount > 0", user.id));
   if (pc.f) marcar('primer-punto-clase', pc.f);
-  const an = db.prepare('SELECT COUNT(*) dias, SUM(clase) clases FROM animo WHERE user_id = ? AND humor IS NOT NULL').get(user.id);
-  const clases = db.prepare('SELECT COUNT(*) n FROM animo WHERE user_id = ? AND clase = 1').get(user.id).n;
+  const an = (await db.get('SELECT COUNT(*) dias, SUM(clase) clases FROM animo WHERE user_id = ? AND humor IS NOT NULL', user.id));
+  const clases = (await db.get('SELECT COUNT(*) n FROM animo WHERE user_id = ? AND clase = 1', user.id)).n;
   if (clases >= 5) marcar('presente-5');
   if (an.dias >= 7) marcar('bitacora');
 
-  const rec = db.prepare("SELECT MIN(resuelto_at) f FROM reclamos WHERE user_id = ? AND estado = 'aprobado'").get(user.id);
+  const rec = (await db.get("SELECT MIN(resuelto_at) f FROM reclamos WHERE user_id = ? AND estado = 'aprobado'", user.id));
   if (rec.f) marcar('reclamo-ok', rec.f);
-  const resp = Perfil.respondidas(Perfil.leerPerfil(user.id).datos);
+  const resp = Perfil.respondidas((await Perfil.leerPerfil(user.id)).datos);
   progreso['perfil-completo'] = Math.min(Perfil.PARA_INSIGNIA, resp);
   if (resp >= Perfil.PARA_INSIGNIA) marcar('perfil-completo');
 
-  const retros = db.prepare('SELECT COUNT(*) n FROM retro_participacion WHERE user_id = ?').get(user.id).n;
+  const retros = (await db.get('SELECT COUNT(*) n FROM retro_participacion WHERE user_id = ?', user.id)).n;
   if (retros >= 3) marcar('retro-3');
-  const aporte = db.prepare('SELECT 1 FROM retro_participacion rp WHERE rp.user_id = ? LIMIT 1').get(user.id);
+  const aporte = (await db.get('SELECT 1 FROM retro_participacion rp WHERE rp.user_id = ? LIMIT 1', user.id));
   if (aporte) marcar('aporte-retro');
 
   if (user.comision_id) {
-    const rec = recorrido(user.comision_id);
+    const rec = await recorrido(user.comision_id);
     for (const nivel of [1, 2, 3]) {
       const us = rec.filter(u => u.nivel === nivel);
       if (us.length && us.every(u => u.terminada_at)) marcar('nivel-' + nivel);
@@ -191,8 +190,8 @@ function insigniasDe(user, totalJuegos) {
   const sistema = INSIGNIAS.map(i => ({ ...i, ganada: ganadas.has(i.id), fecha: ganadas.get(i.id) || null, progreso: progreso[i.id] }));
   // Metas del mes: una insignia por cada mes en que sumó la meta de puntos de juegos.
   const meta = getSettingInt('meta_mensual_juegos');
-  const porMes = db.prepare(`SELECT strftime('%Y-%m', datetime(created_at, '${TZ} hours')) mes, SUM(amount) t FROM points
-                             WHERE user_id = ? AND category = 'juego' GROUP BY mes ORDER BY mes DESC`).all(user.id);
+  const porMes = (await db.all(`SELECT strftime('%Y-%m', datetime(created_at, '${TZ} hours')) mes, SUM(amount) t FROM points
+                             WHERE user_id = ? AND category = 'juego' GROUP BY mes ORDER BY mes DESC`, user.id));
   const actual = mesLocal();
   const delMes = (porMes.find(m => m.mes === actual) || { t: 0 }).t;
   const meses = [];
@@ -201,25 +200,25 @@ function insigniasDe(user, totalJuegos) {
     for (const m of porMes) if (m.mes !== actual && m.t >= meta) meses.push({ id: 'mes-' + m.mes, grupo: 'Metas del mes', nombre: `Práctica de ${MESES[parseInt(m.mes.slice(5, 7), 10) - 1]}`, desc: `Sumaste ${m.t} puntos en juegos en ${nombreMes(m.mes)}.`, icono: 'mes', ganada: true });
   }
   // Insignias de actividades en clase: solo las de actividades a las que fue.
-  const eventos = db.prepare(`SELECT a.id, a.titulo, a.fecha, a.insignia_nombre, a.insignia_icono FROM actividades a
+  const eventos = (await db.all(`SELECT a.id, a.titulo, a.fecha, a.insignia_nombre, a.insignia_icono FROM actividades a
                               JOIN actividad_asistentes aa ON aa.actividad_id = a.id
-                              WHERE aa.user_id = ? AND a.insignia_nombre IS NOT NULL ORDER BY a.fecha DESC`).all(user.id)
+                              WHERE aa.user_id = ? AND a.insignia_nombre IS NOT NULL ORDER BY a.fecha DESC`, user.id))
     .map(a => ({ id: 'actividad-' + a.id, grupo: 'Estuve ahí', nombre: a.insignia_nombre, desc: `Estuviste en "${a.titulo}" (${a.fecha.split('-').reverse().join('/')}).`, icono: a.insignia_icono || 'estrella', ganada: true, fecha: a.fecha }));
   return [...meses, ...sistema, ...eventos];
 }
 
-function mejorRacha(userId) {
-  const rounds = db.prepare(`SELECT correct FROM game_rounds WHERE user_id = ? AND answered_at IS NOT NULL ORDER BY answered_at DESC LIMIT 200`).all(userId);
+async function mejorRacha(userId) {
+  const rounds = (await db.all(`SELECT correct FROM game_rounds WHERE user_id = ? AND answered_at IS NOT NULL ORDER BY answered_at DESC LIMIT 200`, userId));
   let actual = 0;
   for (const r of rounds) { if (r.correct) actual++; else break; }
   return actual;
 }
 
 // Puntos de juegos del mes en curso, por estudiante de una comisión (para el "top del mes").
-function topJuegosMes(comisionId, limite = 5) {
-  return db.prepare(`SELECT u.id, u.nombre, u.alias, u.avatar, SUM(p.amount) puntos FROM points p JOIN users u ON u.id = p.user_id
+async function topJuegosMes(comisionId, limite = 5) {
+  return (await db.all(`SELECT u.id, u.nombre, u.alias, u.avatar, SUM(p.amount) puntos FROM points p JOIN users u ON u.id = p.user_id
                      WHERE p.category = 'juego' AND u.comision_id = ? AND u.activo = 1 AND strftime('%Y-%m', datetime(p.created_at, '${TZ} hours')) = ?
-                     GROUP BY u.id ORDER BY puntos DESC LIMIT ?`).all(comisionId || -1, mesLocal(), limite);
+                     GROUP BY u.id ORDER BY puntos DESC LIMIT ?`, comisionId || -1, mesLocal(), limite));
 }
 
 module.exports = { topJuegosMes, mesLocal, nombreMes, RANGOS, rangoPara, CATEGORIAS, CATEGORIAS_MANUALES, totalDe, ranking, copaComisiones, recorrido, INSIGNIAS, insigniasDe, mejorRacha };

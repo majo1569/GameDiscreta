@@ -1,16 +1,70 @@
-// Base de datos SQLite: esquema, datos iniciales y configuración.
+// Base de datos: SQLite local (un archivo) o Turso (SQLite en la nube, para Vercel u otro hosting sin disco).
+// Toda la app usa la misma interfaz asíncrona: db.get, db.all, db.run, db.exec y db.tx.
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
+const { AsyncLocalStorage } = require('async_hooks');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const REMOTA = process.env.TURSO_DATABASE_URL || process.env.LIBSQL_URL || '';
+const EN_VERCEL = !!process.env.VERCEL;
+let client = null;
+if (REMOTA) {
+  // Cliente sin partes nativas: funciona en Vercel y en cualquier hosting.
+  const { createClient } = require('@libsql/client/web');
+  client = createClient({ url: REMOTA, authToken: process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || undefined, intMode: 'number' });
+} else if (!EN_VERCEL) {
+  const { createClient } = require('@libsql/client');
+  const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  client = createClient({ url: 'file:' + path.join(DATA_DIR, 'game-discreta.db'), intMode: 'number' });
+}
+// En Vercel sin Turso no hay dónde guardar: el sitio avisa en lugar de perder datos.
+class SinBase extends Error { constructor() { super('Falta conectar la base de datos: cargá TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en Vercel y volvé a publicar.'); this.code = 'SIN_BASE'; } }
 
-const db = new Database(path.join(DATA_DIR, 'game-discreta.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// Dentro de db.tx(...) las consultas van por la transacción abierta.
+const enTx = new AsyncLocalStorage();
+const conexion = () => enTx.getStore() || client;
+const valor = v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+// Acepta parámetros sueltos (?), un arreglo, o un objeto con nombres (@nombre).
+const limpiarArgs = args => {
+  if (args.length === 1 && args[0] && typeof args[0] === 'object' && !Array.isArray(args[0]) && !(args[0] instanceof Uint8Array)) {
+    return Object.fromEntries(Object.entries(args[0]).map(([k, v]) => [k, valor(v)]));
+  }
+  return args.flat().map(valor);
+};
+const fila = r => (r ? { ...r } : undefined);
+const db = {
+  remota: !!REMOTA,
+  async all(sql, ...args) { return (await conexion().execute({ sql, args: limpiarArgs(args) })).rows.map(fila); },
+  async get(sql, ...args) { return fila((await conexion().execute({ sql, args: limpiarArgs(args) })).rows[0]); },
+  async run(sql, ...args) {
+    const r = await conexion().execute({ sql, args: limpiarArgs(args) });
+    return { changes: r.rowsAffected, lastInsertRowid: r.lastInsertRowid == null ? null : Number(r.lastInsertRowid) };
+  },
+  async exec(sql) { return conexion().executeMultiple(sql); },
+  // Varias escrituras en un solo viaje a la base, todas o ninguna: [[sql, ...args], ...].
+  async lote(sentencias) {
+    if (!sentencias.length) return [];
+    if (enTx.getStore()) { const out = []; for (const [sql, ...a] of sentencias) out.push(await db.run(sql, ...a)); return out; }
+    return client.batch(sentencias.map(([sql, ...a]) => ({ sql, args: limpiarArgs(a) })), 'write');
+  },
+  // Consulta que se usa varias veces: db.sentencia(sql).run(...), .get(...), .all(...).
+  sentencia(sql) { return { get: (...a) => db.get(sql, ...a), all: (...a) => db.all(sql, ...a), run: (...a) => db.run(sql, ...a) }; },
+  // Transacción: todo o nada. Si ya hay una abierta, se reutiliza.
+  async tx(fn) {
+    if (enTx.getStore()) return fn();
+    const t = await client.transaction('write');
+    try {
+      const r = await enTx.run(t, fn);
+      await t.commit();
+      return r;
+    } catch (e) {
+      try { await t.rollback(); } catch { /* ya cerrada */ }
+      throw e;
+    } finally { t.close(); }
+  },
+};
 
-db.exec(`
+const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS comisiones (
   id INTEGER PRIMARY KEY,
   nombre TEXT NOT NULL UNIQUE,
@@ -186,15 +240,7 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-`);
-
-// Migraciones simples para bases creadas con versiones anteriores.
-const columnas = tabla => db.prepare(`PRAGMA table_info(${tabla})`).all().map(c => c.name);
-if (!columnas('users').includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
-if (!columnas('users').includes('accesorio')) db.exec('ALTER TABLE users ADD COLUMN accesorio TEXT');
-if (!columnas('game_rounds').includes('datos')) db.exec('ALTER TABLE game_rounds ADD COLUMN datos TEXT');
-if (!columnas('perfiles').includes('visibles')) db.exec("ALTER TABLE perfiles ADD COLUMN visibles TEXT NOT NULL DEFAULT '[]'");
-if (!columnas('retro_items').includes('accionable')) db.exec('ALTER TABLE retro_items ADD COLUMN accionable INTEGER NOT NULL DEFAULT 0');
+`;
 
 // Unidades del Programa Analítico 2027.
 const UNIDADES = [
@@ -206,10 +252,6 @@ const UNIDADES = [
   [6, 'Inducción Matemática', 3],
   [7, 'Relaciones de Recurrencia', 3],
 ];
-if (db.prepare('SELECT COUNT(*) n FROM unidades').get().n === 0) {
-  const ins = db.prepare('INSERT INTO unidades (numero, nombre, nivel) VALUES (?,?,?)');
-  db.transaction(() => UNIDADES.forEach(u => ins.run(...u)))();
-}
 
 const DEFAULT_SETTINGS = {
   puntos_por_acierto: '1',
@@ -221,21 +263,43 @@ const DEFAULT_SETTINGS = {
   clave_inicial: process.env.CLAVE_INICIAL || 'discreta2027',
 };
 const AJUSTES_NUMERICOS = ['puntos_por_acierto', 'tope_diario_juegos', 'puntos_retro', 'meta_mensual_juegos', 'tope_reclamo', 'reclamos_pendientes_max'];
-const insSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
-for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
 
-function getSettings() {
-  const out = {};
-  for (const r of db.prepare('SELECT key, value FROM settings').all()) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value;
-  return out;
+// Crea las tablas, aplica migraciones y carga valores iniciales. Se puede llamar varias veces.
+let iniciada = null;
+function iniciar() {
+  if (!client) return Promise.reject(new SinBase());
+  if (!iniciada) iniciada = (async () => {
+    if (!REMOTA) await client.execute('PRAGMA journal_mode = WAL');
+    try { await client.execute('PRAGMA foreign_keys = ON'); } catch { /* algunas bases remotas no lo permiten */ }
+    await client.executeMultiple(ESQUEMA);
+    const columnas = async tabla => (await db.all(`PRAGMA table_info(${tabla})`)).map(c => c.name);
+    const migrar = [['users', 'avatar', 'TEXT'], ['users', 'accesorio', 'TEXT'], ['game_rounds', 'datos', 'TEXT'],
+      ['perfiles', 'visibles', "TEXT NOT NULL DEFAULT '[]'"], ['retro_items', 'accionable', 'INTEGER NOT NULL DEFAULT 0']];
+    for (const [t, c, tipo] of migrar) if (!(await columnas(t)).includes(c)) await db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${tipo}`);
+    if ((await db.get('SELECT COUNT(*) n FROM unidades')).n === 0) {
+      await client.batch(UNIDADES.map(u => ({ sql: 'INSERT OR IGNORE INTO unidades (numero, nombre, nivel) VALUES (?,?,?)', args: u })), 'write');
+    }
+    await client.batch(Object.entries(DEFAULT_SETTINGS).map(([k, v]) => ({ sql: 'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', args: [k, v] })), 'write');
+    await cargarAjustes();
+  })().catch(e => { iniciada = null; throw e; });
+  return iniciada;
 }
-function getSetting(key) {
-  const v = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  return v ? v.value : DEFAULT_SETTINGS[key];
+
+// Ajustes: se leen de la base al comienzo de cada pedido y se consultan sin esperar.
+let ajustes = { ...DEFAULT_SETTINGS };
+let otros = {};
+async function cargarAjustes() {
+  const filas = await db.all('SELECT key, value FROM settings');
+  const a = { ...DEFAULT_SETTINGS }, o = {};
+  for (const r of filas) (r.key in DEFAULT_SETTINGS ? a : o)[r.key] = r.value;
+  ajustes = a; otros = o;
 }
+const getSettings = () => ({ ...ajustes });
+const getSetting = key => (key in ajustes ? ajustes[key] : otros[key]);
 const getSettingInt = key => parseInt(getSetting(key), 10) || 0;
-function setSetting(key, value) {
-  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, String(value));
+async function setSetting(key, value) {
+  await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, String(value));
+  if (key in DEFAULT_SETTINGS) ajustes[key] = String(value); else otros[key] = String(value);
 }
 
-module.exports = { db, getSettings, getSetting, getSettingInt, setSetting, DEFAULT_SETTINGS, AJUSTES_NUMERICOS };
+module.exports = { db, client, iniciar, cargarAjustes, getSettings, getSetting, getSettingInt, setSetting, DEFAULT_SETTINGS, AJUSTES_NUMERICOS };
